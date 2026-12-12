@@ -427,3 +427,21 @@ table.cmp tfoot td {
   cursor: pointer;
 }
 .mini:hover { color: var(--fg); border-color: rgba(63, 216, 255, 0.5); }
+
+.zoom-hud {
+  position: absolute;
+  right: 22px;
+  bottom: 22px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 7px 12px;
+  background: var(--panel);
+  border: 1px solid var(--panel-brd);
+  border-radius: 8px;
+  backdrop-filter: blur(10px);
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: 0.6px;
+}
+.zoom-hud b { color: var(--accent); font-size: 13px; font-weight: 600; }

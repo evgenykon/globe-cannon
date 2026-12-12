@@ -97,3 +97,10 @@ export function formatDuration(sec: number): string {
   const s = Math.round(sec % 60);
   return `${m} мин ${s.toString().padStart(2, '0')} с`;
 }
+
+/** Координаты в человеческом виде: 55.8° с.ш. 37.6° в.д. */
+export function formatCoord(lat: number, lon: number): string {
+  const la = `${Math.abs(lat).toFixed(1)}° ${lat >= 0 ? 'с.ш.' : 'ю.ш.'}`;
+  const lo = `${Math.abs(lon).toFixed(1)}° ${lon >= 0 ? 'в.д.' : 'з.д.'}`;
+  return `${la} ${lo}`;
+}

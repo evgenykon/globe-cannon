@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { R_EARTH, bearingDeg, distanceKm, formatKm, latLonToVec3, localFrame, type LatLon } from './geo';
+import { R_EARTH, bearingDeg, distanceKm, formatCoord, formatKm, latLonToVec3, localFrame, vec3ToLatLon, type LatLon } from './geo';
 import type { City } from './cities';
 import { CITIES } from './cities';
 import {
@@ -49,6 +49,24 @@ function shuffle<T>(items: T[]): T[] {
   return out;
 }
 
+export interface Burst {
+  points: THREE.Points;
+  geom: THREE.BufferGeometry;
+  mat: THREE.ShaderMaterial;
+  pos: Float32Array;
+  vel: Float32Array;
+  size: Float32Array;
+  alpha: Float32Array;
+  maxLife: Float32Array;
+  t: number;
+  dur: number;
+  growth: number;
+  drag: number;
+  lift: number;
+  alphaMax: number;
+  up: THREE.Vector3;
+}
+
 export type Phase = 'loading' | 'setup' | 'aim' | 'flight' | 'delivery' | 'result';
 
 /** Строка итоговой таблицы раунда */
@@ -85,6 +103,10 @@ export class Game {
   readonly controls: OrbitControls;
 
   private globeMesh: THREE.Mesh | null = null;
+  private graticule: THREE.LineSegments | null = null;
+  private gridLabels: THREE.Sprite[] = [];
+  /** облака дыма/пыли */
+  private bursts: Burst[] = [];
   private globeMaterial: THREE.MeshPhongMaterial;
   private detailLevels = new Map<string, Map<number, DetailLevel>>();
   private detailBusy = new Set<string>();
@@ -101,7 +123,6 @@ export class Game {
 
   // приборы у базы: компас, дуга угла, шкала силы
   private gauges = new THREE.Group();
-  private forceBars: THREE.Mesh[] = [];
   private elevArc!: THREE.Line;
   private elevLabel!: { sprite: THREE.Sprite; set: (t: string) => void };
   private elevHorizon!: THREE.Line;
@@ -132,6 +153,10 @@ export class Game {
   private playRate = BASE_RATE;
   /** до какого момента камера слушается игрока (вращение вокруг посылки) */
   private userOrbitUntil = 0;
+  /** сколько секунд камера задерживается у пушки, показывая дым старта */
+  private launchHold = 0;
+  /** задержка камеры на месте падения, пока пыль разлетается */
+  private landHold = 0;
   private raycaster = new THREE.Raycaster();
   /** плавный возврат камеры к точке старта по кнопке */
   private focusingBase = false;
@@ -141,6 +166,7 @@ export class Game {
   onWorldProgress?: (info: ProgressInfo) => void;
   onRegionProgress?: (info: ProgressInfo) => void;
   onFlight?: (hud: FlightHud) => void;
+  onZoom?: (spanKm: number) => void;
   onMessage?: (text: string, index: number, total: number) => void;
   onDelivery?: (row: DeliveryRow, ideal: ShotResult) => void;
   onRoundEnd?: (rows: DeliveryRow[], total: number) => void;
@@ -197,6 +223,7 @@ export class Game {
 
     this.globeMaterial = new THREE.MeshPhongMaterial({ color: 0x1b3b52, shininess: 2, specular: 0x111111 });
     this.buildGlobe(null);
+    this.buildGraticule();
     this.addAtmosphere();
 
     // Луна
@@ -372,6 +399,59 @@ export class Game {
     this.scene.add(mesh);
   }
 
+  /** Сетка меридианов и параллелей поверх шара */
+  private buildGraticule(): void {
+    const pts: number[] = [];
+    const r = DISPLAY_R * 1.0016;
+    const put = (lat: number, lon: number) => {
+      const v = latLonToVec3(lat, lon, r);
+      pts.push(v.x, v.y, v.z);
+    };
+    for (let lat = -75; lat <= 75; lat += 15) {
+      for (let lon = -180; lon < 180; lon += 2) {
+        put(lat, lon);
+        put(lat, lon + 2);
+      }
+    }
+    for (let lon = -180; lon < 180; lon += 15) {
+      for (let lat = -88; lat < 88; lat += 2) {
+        put(lat, lon);
+        put(lat + 2, lon);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    if (this.graticule) {
+      this.scene.remove(this.graticule);
+      this.graticule.geometry.dispose();
+    }
+    this.graticule = new THREE.LineSegments(
+      geo,
+      new THREE.LineBasicMaterial({ color: 0x8fe3ff, transparent: true, opacity: 0.22, depthWrite: false })
+    );
+    this.graticule.renderOrder = 2;
+    this.scene.add(this.graticule);
+
+    // числа у каждой линии сетки: одна мелкая цифра, привязанная к линии
+    this.gridLabels = [];
+    for (let lon = -180; lon < 180; lon += 15) {
+      const t = lon === 0 ? '0°' : `${Math.abs(lon % 360)}°${lon > 0 ? 'В' : 'З'}`;
+      const lb = this.makeTextSprite(t, 0.02, '#bfe4ff');
+      lb.sprite.userData.gridLine = { kind: 'mer', value: lon };
+      lb.sprite.userData.aspect = 0.5 + 0.55 * t.length;
+      this.scene.add(lb.sprite);
+      this.gridLabels.push(lb.sprite);
+    }
+    for (let lat = -75; lat <= 75; lat += 15) {
+      const t = lat === 0 ? '0°' : `${Math.abs(lat)}°${lat > 0 ? 'С' : 'Ю'}`;
+      const lb = this.makeTextSprite(t, 0.02, '#bfe4ff');
+      lb.sprite.userData.gridLine = { kind: 'par', value: lat };
+      lb.sprite.userData.aspect = 0.5 + 0.55 * t.length;
+      this.scene.add(lb.sprite);
+      this.gridLabels.push(lb.sprite);
+    }
+  }
+
   private buildGlobe(layer: TileLayer | null): void {
     if (this.globeMesh) {
       this.scene.remove(this.globeMesh);
@@ -390,6 +470,214 @@ export class Game {
     }
     this.globeMesh = new THREE.Mesh(geo, this.globeMaterial);
     this.scene.add(this.globeMesh);
+  }
+
+  /** Облако дыма/пыли: точки с шейдерным размером и затуханием */
+  private spawnBurst(o: {
+    at: THREE.Vector3;
+    dir: THREE.Vector3;
+    count: number;
+    color: number;
+    speed: number;
+    spread: number;
+    dur: number;
+    size0: number;
+    growth: number;
+    drag: number;
+    lift: number;
+    alphaMax?: number;
+  }): void {
+    const n = o.count;
+    const pos = new Float32Array(n * 3);
+    const vel = new Float32Array(n * 3);
+    const size = new Float32Array(n);
+    const alpha = new Float32Array(n);
+    const maxLife = new Float32Array(n);
+    const up = o.at.clone().normalize();
+    const rnd = new THREE.Vector3();
+    for (let i = 0; i < n; i++) {
+      const i3 = i * 3;
+      rnd.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(o.spread);
+      const dir = o.dir.clone().add(rnd).normalize();
+      const sp = o.speed * (0.45 + Math.random());
+      pos[i3] = o.at.x + (Math.random() - 0.5) * o.size0;
+      pos[i3 + 1] = o.at.y + (Math.random() - 0.5) * o.size0;
+      pos[i3 + 2] = o.at.z + (Math.random() - 0.5) * o.size0;
+      vel[i3] = dir.x * sp;
+      vel[i3 + 1] = dir.y * sp;
+      vel[i3 + 2] = dir.z * sp;
+      size[i] = o.size0 * (0.7 + Math.random() * 0.9);
+      alpha[i] = 1;
+      maxLife[i] = o.dur * (0.65 + Math.random() * 0.55);
+    }
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geom.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
+    geom.setAttribute('aAlpha', new THREE.BufferAttribute(alpha, 1));
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { uColor: { value: new THREE.Color(o.color) }, uScale: { value: 600 } },
+      vertexShader: `
+        attribute float aSize;
+        attribute float aAlpha;
+        uniform float uScale;
+        varying float vA;
+        void main() {
+          vA = aAlpha;
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          gl_PointSize = aSize * uScale / max(0.0005, -mv.z);
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: `
+        uniform vec3 uColor;
+        varying float vA;
+        void main() {
+          vec2 d = gl_PointCoord - vec2(0.5);
+          float r = length(d);
+          if (r > 0.5) discard;
+          float a = smoothstep(0.5, 0.05, r) * vA;
+          gl_FragColor = vec4(uColor, a);
+        }`,
+      transparent: true,
+      depthWrite: false,
+    });
+    const points = new THREE.Points(geom, mat);
+    points.frustumCulled = false;
+    points.renderOrder = 40;
+    this.scene.add(points);
+    this.bursts.push({
+      points,
+      geom,
+      mat,
+      pos,
+      vel,
+      size,
+      alpha,
+      maxLife,
+      t: 0,
+      dur: o.dur,
+      growth: o.growth,
+      drag: o.drag,
+      lift: o.lift,
+      alphaMax: o.alphaMax ?? 0.55,
+      up,
+    });
+  }
+
+  /** Дым старта у среза направляющей */
+  private launchSmoke(): void {
+    this.cannonGroup.updateMatrixWorld(true);
+    const muzzle = this.tiltPivot.localToWorld(new THREE.Vector3(0, 0.0006, 0.0064));
+    const dir = new THREE.Vector3(0, 0, 1).applyQuaternion(this.tiltPivot.getWorldQuaternion(new THREE.Quaternion()));
+    this.spawnBurst({
+      at: muzzle,
+      dir,
+      count: 64,
+      color: 0xe8edf3,
+      speed: 0.0045,
+      spread: 1.15,
+      dur: 3.0,
+      size0: 0.0020,
+      growth: 0.0052,
+      drag: 1.2,
+      lift: 0.00035,
+      alphaMax: 0.5,
+    });
+    this.spawnBurst({
+      at: muzzle,
+      dir,
+      count: 20,
+      color: 0xffb070,
+      speed: 0.006,
+      spread: 0.55,
+      dur: 0.55,
+      size0: 0.0009,
+      growth: 0.0024,
+      drag: 2.2,
+      lift: 0.0002,
+    });
+  }
+
+  /** Пыль в точке падения */
+  private landingDust(at: THREE.Vector3): void {
+    const up = at.clone().normalize();
+    this.spawnBurst({
+      at,
+      dir: up.clone().multiplyScalar(0.35).addScaledVector(new THREE.Vector3(0, 1, 0), 0.05).normalize(),
+      count: 90,
+      color: 0xdccdb0,
+      speed: 0.016,
+      spread: 1.6,
+      dur: 3.4,
+      size0: 0.006,
+      growth: 0.016,
+      drag: 1.6,
+      lift: 0.00012,
+      alphaMax: 0.34,
+    });
+  }
+
+  /** Числа сетки: держим рядом с линией в поле зрения и постоянного мелкого размера на экране */
+  private updateGridLabels(): void {
+    if (this.gridLabels.length === 0) return;
+    const camDir = this.camera.position.clone().normalize();
+    const sub = vec3ToLatLon(camDir);
+    const dist = Math.abs(this.camera.position.length());
+    const hPerPx = (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * dist) / this.renderer.domElement.clientHeight;
+    const h = hPerPx * 13; // спрайт 13 px, текст внутри ~4 px — мелко, как просили
+    // прячем подписи, которые наезжают на пересечение «строка меридианов × столбец параллелей»
+    const rowLat = THREE.MathUtils.clamp(sub.lat * 0.45, -38, 38);
+    const colLon = sub.lon - 46;
+    for (const sprite of this.gridLabels) {
+      const info = sprite.userData.gridLine as { kind: 'mer' | 'par'; value: number };
+      let lat: number;
+      let lon: number;
+      if (info.kind === 'mer') {
+        // ближе к экватору меридианы расходятся — числа не налезают друг на друга
+        lat = THREE.MathUtils.clamp(sub.lat * 0.45, -38, 38);
+        lon = info.value;
+      } else {
+        lon = sub.lon - 46;
+        lat = info.value;
+      }
+      const clash = info.kind === 'par'
+        ? Math.abs(info.value - rowLat) < 9
+        : Math.abs(((info.value - colLon + 540) % 360) - 180) > 172;
+      sprite.visible = !clash;
+      sprite.position.copy(latLonToVec3(lat, lon, DISPLAY_R * 1.003));
+      sprite.scale.set(h * 2, h, 1);
+    }
+  }
+
+  private updateBursts(dt: number): void {
+    if (this.bursts.length === 0) return;
+    const uScale = (0.5 * this.renderer.domElement.clientHeight) / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    for (let b = this.bursts.length - 1; b >= 0; b--) {
+      const B = this.bursts[b];
+      B.t += dt;
+      const n = B.pos.length / 3;
+      const k = 1 - Math.min(0.95, B.drag * dt);
+      for (let i = 0; i < n; i++) {
+        const i3 = i * 3;
+        B.vel[i3] = B.vel[i3] * k + B.up.x * B.lift * dt;
+        B.vel[i3 + 1] = B.vel[i3 + 1] * k + B.up.y * B.lift * dt;
+        B.vel[i3 + 2] = B.vel[i3 + 2] * k + B.up.z * B.lift * dt;
+        B.pos[i3] += B.vel[i3] * dt;
+        B.pos[i3 + 1] += B.vel[i3 + 1] * dt;
+        B.pos[i3 + 2] += B.vel[i3 + 2] * dt;
+        B.size[i] += B.growth * dt;
+        B.alpha[i] = B.alphaMax * Math.max(0, 1 - B.t / B.maxLife[i]);
+      }
+      B.geom.attributes.position.needsUpdate = true;
+      (B.geom.attributes.aSize as THREE.BufferAttribute).needsUpdate = true;
+      (B.geom.attributes.aAlpha as THREE.BufferAttribute).needsUpdate = true;
+      B.mat.uniforms.uScale.value = uScale;
+      if (B.t > B.dur) {
+        this.scene.remove(B.points);
+        B.geom.dispose();
+        B.mat.dispose();
+        this.bursts.splice(b, 1);
+      }
+    }
   }
 
   private makeLine(color: number, opacity: number): THREE.Line {
@@ -536,16 +824,9 @@ export class Game {
   private buildGauges(): void {
     this.cannonGroup.add(this.gauges);
 
-    // компас: кольцо + стрелка на север (локальная +Z) + «N»
+    // компас: стрелка на север (локальная +Z) и «N», лежит на земле без кружка
     const compass = new THREE.Group();
-    compass.position.set(0.0042, 0.00016, -0.0038);
-
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.0019, 0.0023, 48),
-      new THREE.MeshBasicMaterial({ color: 0x8fd8ff, transparent: true, opacity: 0.55, side: THREE.DoubleSide })
-    );
-    ring.rotation.x = -Math.PI / 2;
-    compass.add(ring);
+    compass.position.set(0.0074, 0.00012, -0.0068);
 
     const needle = new THREE.Mesh(new THREE.ConeGeometry(0.00042, 0.0017, 4), new THREE.MeshBasicMaterial({ color: 0xff5c66 }));
     needle.rotation.x = -Math.PI / 2;
@@ -558,21 +839,9 @@ export class Game {
     compass.add(tail);
 
     const north = this.makeTextSprite('N', 0.0017, '#ffd9dd');
-    north.sprite.position.set(0, 0.0011, -0.0028);
+    north.sprite.position.set(0, 0.0011, -0.0034);
     compass.add(north.sprite);
     this.gauges.add(compass);
-
-    // шкала силы: 10 оранжевых полосок, длина растёт с номером
-    for (let i = 0; i < 10; i++) {
-      const len = 0.0009 + i * 0.00019;
-      const bar = new THREE.Mesh(
-        new THREE.BoxGeometry(0.00055, 0.0001, len),
-        new THREE.MeshBasicMaterial({ color: 0x4a3016, transparent: true, opacity: 0.95 })
-      );
-      bar.position.set(-0.0040 + i * 0.00095, 0.00009, 0.0042 + len / 2);
-      this.gauges.add(bar);
-      this.forceBars.push(bar);
-    }
 
     // дуга угла наклона в плоскости пуска + линия горизонта
     this.elevArc = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x6fe3ff }));
@@ -609,14 +878,6 @@ export class Game {
     this.elevLabel.sprite.position.set(-0.0145, Math.sin(mid) * R * 0.95, Math.cos(mid) * R * 0.95);
     this.elevLabel.set(`${this.params.elevDeg.toFixed(1)}°`);
 
-    // сила 0.5…12 км/с -> 1…10 полосок
-    const t = THREE.MathUtils.clamp((this.params.speed - 0.5) / (12 - 0.5), 0, 1);
-    const filled = Math.round(t * 10);
-    this.forceBars.forEach((bar, i) => {
-      const m = bar.material as THREE.MeshBasicMaterial;
-      m.color.set(i < filled ? 0xff9a3c : 0x4a3016);
-      m.opacity = i < filled ? 1 : 0.85;
-    });
   }
 
   private buildTargetMarker(): void {
@@ -653,6 +914,25 @@ export class Game {
     const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.0009, 0.0009, 0.022, 8), new THREE.MeshBasicMaterial({ color: 0xff4d5e }));
     pin.position.y = 0.011;
     this.targetMarker.add(pin);
+
+    // «рентген»: те же кольца и шпилька без проверки глубины — цель видна, когда она за горизонтом
+    const ghost = new THREE.Group();
+    ghost.renderOrder = 95;
+    const gRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.0125, 0.0009, 8, 40),
+      new THREE.MeshBasicMaterial({ color: 0xff4d5e, transparent: true, opacity: 0.32, depthTest: false })
+    );
+    gRing.rotation.x = Math.PI / 2;
+    gRing.renderOrder = 95;
+    ghost.add(gRing);
+    const gPin = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0005, 0.0005, 0.02, 6),
+      new THREE.MeshBasicMaterial({ color: 0xff8a95, transparent: true, opacity: 0.35, depthTest: false })
+    );
+    gPin.position.y = 0.01;
+    gPin.renderOrder = 95;
+    ghost.add(gPin);
+    this.targetMarker.add(ghost);
 
     // подпись цели: город (страна), наклейка на поверхности
     const nameLabel = this.makeTextSprite(this.target!.name, 0.0055, '#ffd9dd', this.target!.country);
@@ -826,7 +1106,7 @@ export class Game {
     this.deliveryIndex = 0;
     this.deliveryTargets = shuffle(CITIES.filter((c) => c.name !== base.name)).slice(0, count);
     await this.setLocation(base, this.deliveryTargets[0]);
-    this.onMessage?.(`Следующая посылка: ${this.deliveryTargets[0].name} (${this.deliveryTargets[0].country})`, 1, this.deliveryTargets.length);
+    this.onMessage?.(`Следующая посылка: ${this.deliveryTargets[0].name} (${this.deliveryTargets[0].country}) · ${formatCoord(this.deliveryTargets[0].lat, this.deliveryTargets[0].lon)}`, 1, this.deliveryTargets.length);
   }
 
   /** Перейти к следующей посылке или закончить раунд */
@@ -853,7 +1133,7 @@ export class Game {
     this.updateCannonOrientation();
     this.updateDetailLevels(true);
     this.setPhase('aim');
-    this.onMessage?.(`Следующая посылка: ${city.name} (${city.country})`, next + 1, this.deliveryTargets.length);
+    this.onMessage?.(`Следующая посылка: ${city.name} (${city.country}) · ${formatCoord(city.lat, city.lon)}`, next + 1, this.deliveryTargets.length);
   }
 
   totalScore(): number {
@@ -954,6 +1234,8 @@ export class Game {
     this.aimRay.visible = false;
     this.impactMarker.visible = false;
 
+    this.launchSmoke();
+    this.launchHold = 1.1;
     this.animating = true;
     this.userOrbitUntil = 0;
     this.setPhase('flight');
@@ -962,6 +1244,10 @@ export class Game {
   private finishFlight(): void {
     this.animating = false;
     this.projectile.visible = false;
+    if (this.result && this.result.flight.outcome === 'impact' && this.flightPoints.length > 1) {
+      this.landingDust(this.flightPoints[this.flightPoints.length - 1]);
+      this.landHold = 1.2;
+    }
     if (!this.result || !this.target || !this.origin) return;
 
     // идеальная баллистика
@@ -1058,8 +1344,17 @@ export class Game {
 
   // ---------- цикл ----------
 
+  private lastZoomKm = 0;
+
   private tick(): void {
     const dt = Math.min(this.clock.getDelta(), 0.1);
+
+    // масштаб в кадре — для индикатора зума
+    const spanKm = 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * Math.max(0.002, this.camera.position.distanceTo(this.controls.target)) * R_EARTH;
+    if (Math.abs(spanKm - this.lastZoomKm) > this.lastZoomKm * 0.01) {
+      this.lastZoomKm = spanKm;
+      this.onZoom?.(spanKm);
+    }
 
     // подсветка «от зрителя», чтобы ствол и тумба читались с любого ракурса
     if (this.fillLight) {
@@ -1068,6 +1363,8 @@ export class Game {
       this.fillLight.target.updateMatrixWorld();
     }
     this.updateDetailLevels();
+    this.updateGridLabels();
+    this.updateBursts(dt);
 
     if (this.animating) {
       if (this.timeScale > 0) {
@@ -1098,7 +1395,11 @@ export class Game {
     // Правой кнопкой мыши можно вращать камеру вокруг посылки — пока игрок крутит,
     // автоподстройка не мешает.
     const nowMs = performance.now();
-    if (nowMs < this.userOrbitUntil) {
+    if (this.launchHold > 0) {
+      this.launchHold -= dt;
+      this.controls.target.lerp(this.origin ? latLonToVec3(this.origin.lat, this.origin.lon, DISPLAY_R) : pos, 1 - Math.pow(0.0001, dt));
+      this.controls.update();
+    } else if (nowMs < this.userOrbitUntil) {
       const offset = this.camera.position.clone().sub(this.controls.target);
       this.controls.target.copy(pos);
       this.camera.position.copy(pos).add(offset);
@@ -1229,15 +1530,24 @@ export class Game {
       .clone()
       .multiplyScalar(Math.cos(az))
       .addScaledVector(east, Math.sin(az));
+    const pitch = Math.PI / 6; // 30° над горизонтом
     const dir = horiz
-      .multiplyScalar(Math.cos(Math.PI / 4))
-      .addScaledVector(up, Math.sin(Math.PI / 4))
+      .multiplyScalar(Math.cos(pitch))
+      .addScaledVector(up, Math.sin(pitch))
       .normalize();
     return { pos: basePos.clone().addScaledVector(dir, AIM_CAM_DIST), target: basePos };
   }
 
   /** Плавный возврат камеры к базе после доставки */
   private returnCameraToBase(dt: number): void {
+    if (this.landHold > 0) {
+      // сначала показываем пыль на месте падения, потом отъезжаем к дуге промаха
+      this.landHold -= dt;
+      const last = this.flightPoints[this.flightPoints.length - 1];
+      if (last) this.controls.target.lerp(last, 1 - Math.pow(0.0005, dt));
+      this.camera.lookAt(this.controls.target);
+      return;
+    }
     if (this.deliveryFocus) {
       const k = 1 - Math.pow(0.03, dt);
       this.camera.position.lerp(this.deliveryFocus.pos, k);

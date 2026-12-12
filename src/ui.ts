@@ -25,6 +25,7 @@ export class Ui {
   private azNum: HTMLInputElement;
   private fireBtn: HTMLButtonElement;
 
+  private zoomVal!: HTMLElement;
   private flT!: HTMLElement;
   private flAlt!: HTMLElement;
   private flDist!: HTMLElement;
@@ -59,7 +60,7 @@ export class Ui {
         </div>
         <div class="row">
           <label>Азимут (от севера)</label>
-          <div class="val"><input type="range" id="az" min="0" max="360" step="0.05"><input type="number" id="az-n" min="0" max="360" step="0.05"><span class="unit">°</span></div>
+          <div class="val"><input type="range" id="az" min="-180" max="180" step="0.05"><input type="number" id="az-n" min="-180" max="180" step="0.05"><span class="unit">°</span></div>
         </div>
         <button id="fire" class="fire">ОТПРАВИТЬ ПОСЫЛКУ</button>
         <div class="mini-row">
@@ -69,6 +70,8 @@ export class Ui {
         <div class="hint">Колесо — зум, ЛКМ — вращение. Больше двух экваторов (${formatKm(MAX_PATH_KM)}) — не засчитывается.</div>
       </div>
       </div>
+
+      <div class="zoom-hud" id="zoom-hud"><span>зум</span><b id="zoom-val">—</b></div>
 
       <div class="flight hidden" id="flight">
         <div class="fl-title">Посылка в полёте</div>
@@ -119,6 +122,7 @@ export class Ui {
     this.loadingBox = q<HTMLDivElement>('#loading');
     this.loadingBar = q<HTMLDivElement>('#bar-fill');
     this.loadingText = q<HTMLDivElement>('#loading-text');
+    this.zoomVal = q<HTMLElement>('#zoom-val');
     this.infoBox = q<HTMLDivElement>('#info-box');
     this.controlsBox = q<HTMLDivElement>('#controls');
     this.flightBox = q<HTMLDivElement>('#flight');
@@ -150,6 +154,7 @@ export class Ui {
     game.onWorldProgress = (p) => this.showProgress(`Мир ${p.loaded}/${p.total} тайлов`, p.loaded / p.total);
     game.onRegionProgress = (p) => this.showProgress(`Регион ${p.loaded}/${p.total} тайлов`, p.loaded / p.total);
     game.onFlight = (hud) => this.renderFlight(hud);
+    game.onZoom = (spanKm) => { this.zoomVal.textContent = formatKm(spanKm); };
     game.onMessage = (text, index, total) => this.showBanner(text, index, total);
     game.onDelivery = (row, ideal) => this.showToast(row, ideal);
     game.onRoundEnd = (rows, total) => this.showRoundEnd(rows, total);
