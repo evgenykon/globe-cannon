@@ -49,6 +49,20 @@ function shuffle<T>(items: T[]): T[] {
   return out;
 }
 
+export interface LandingInfo {
+  name: string;
+  country: string;
+  missKm: number;
+  valid: boolean;
+  score: number;
+  total: number;
+  index: number;
+  totalCount: number;
+  last: boolean;
+  ideal: { speed: number; elevDeg: number; azDeg: number };
+  mine: { speed: number; elevDeg: number; azDeg: number };
+}
+
 export interface Burst {
   points: THREE.Points;
   geom: THREE.BufferGeometry;
@@ -177,6 +191,7 @@ export class Game {
   onFlight?: (hud: FlightHud) => void;
   onZoom?: (spanKm: number) => void;
   onCamMode?: (mode: 'side' | 'parcel' | 'launch' | 'finish') => void;
+  onLanding?: (info: LandingInfo) => void;
   onMessage?: (text: string, index: number, total: number) => void;
   onDelivery?: (row: DeliveryRow, ideal: ShotResult) => void;
   onRoundEnd?: (rows: DeliveryRow[], total: number) => void;
@@ -1404,6 +1419,15 @@ export class Game {
     return this.params;
   }
 
+  /** Кнопка «Следующая доставка» в модалке результата */
+  nextFromModal(): void {
+    if (this.rows.length >= this.deliveryTargets.length) {
+      this.finishRound();
+      return;
+    }
+    this.nextDelivery();
+  }
+
   /** Завершить раунд досрочно и показать таблицу */
   finishRound(): void {
     if (this.phase === 'result') return;
@@ -1569,9 +1593,22 @@ export class Game {
     }
     this.onDelivery?.(row, ideal);
 
-    // показываем идеальную дугу ~3.6 с, камера возвращается к базе, затем следующая посылка
+    // камера остаётся на кадре промаха, игрока ждёт модалка с итогом
     this.setPhase('delivery');
-    this.pendingAdvance = performance.now() + 5000;
+    this.pendingAdvance = null;
+    this.onLanding?.({
+      name: this.target.name,
+      country: this.target.country,
+      missKm: this.result.missKm,
+      valid: this.result.valid,
+      score,
+      total: this.totalScore(),
+      index: this.rows.length,
+      totalCount: this.deliveryTargets.length,
+      last: this.rows.length >= this.deliveryTargets.length,
+      ideal: { speed: ideal.params.speed, elevDeg: ideal.params.elevDeg, azDeg: ideal.params.azDeg },
+      mine: { speed: this.params.speed, elevDeg: this.params.elevDeg, azDeg: this.params.azDeg },
+    });
   }
 
   hideResultVisuals(): void {

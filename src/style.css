@@ -515,3 +515,73 @@ table.cmp tfoot td {
   padding: 2px 8px;
   letter-spacing: 1px;
 }
+
+/* ---------- модалка после посадки ---------- */
+.landing {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(4, 10, 16, 0.55);
+  backdrop-filter: blur(3px);
+  z-index: 40;
+}
+.land-card {
+  width: 380px;
+  padding: 22px 24px 20px;
+  border-radius: 14px;
+  background: var(--panel);
+  border: 1px solid var(--panel-brd);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  pointer-events: auto;
+}
+.land-title {
+  font-size: 12px;
+  letter-spacing: 2.5px;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.land-title.good { color: #64f0a0; }
+.land-title.bad { color: var(--red); }
+.land-city {
+  margin-top: 6px;
+  font-size: 23px;
+  font-weight: 700;
+  color: var(--fg);
+}
+.land-stats {
+  margin: 14px 0 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.land-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--muted);
+}
+.land-row b { color: var(--fg); font-weight: 600; }
+.land-row b.accent { color: var(--accent); }
+.land-advice {
+  padding: 11px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(100, 240, 160, 0.22);
+  background: rgba(100, 240, 160, 0.06);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.adv-title {
+  font-size: 10px;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: #64f0a0;
+  margin-bottom: 4px;
+}
+.adv-ideal { color: var(--fg); font-weight: 600; font-size: 13px; }
+.adv-delta { color: var(--muted); margin-top: 2px; }
+.adv-tip { color: var(--muted); margin-top: 4px; }
+.adv-tip b { color: var(--fg); }
+#land-next { margin-top: 16px; }

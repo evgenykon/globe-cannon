@@ -1,6 +1,6 @@
 import { CITIES, type City } from './cities';
 import { formatDuration, formatKm } from './geo';
-import { TIME_SCALES, type DeliveryRow, type FlightHud, type Game, type Phase } from './game';
+import { TIME_SCALES, type DeliveryRow, type FlightHud, type Game, type LandingInfo, type Phase } from './game';
 import { MAX_PATH_KM, type ShotParams, type ShotResult } from './ballistics';
 
 export class Ui {
@@ -77,6 +77,16 @@ export class Ui {
         <button data-cam="parcel" title="Вид из посылки">📦</button>
         <button data-cam="launch" title="Вид с точки старта">🚀</button>
         <button data-cam="finish" title="Вид с точки финиша">🎯</button>
+      </div>
+
+      <div class="landing hidden" id="landing">
+        <div class="land-card">
+          <div class="land-title" id="land-title"></div>
+          <div class="land-city" id="land-city"></div>
+          <div class="land-stats" id="land-stats"></div>
+          <div class="land-advice" id="land-advice"></div>
+          <button id="land-next" class="fire"></button>
+        </div>
       </div>
 
       <div class="fpv hidden" id="fpv"><div class="fpv-box"></div></div>
@@ -165,6 +175,11 @@ export class Ui {
     game.onRegionProgress = (p) => this.showProgress(`Регион ${p.loaded}/${p.total} тайлов`, p.loaded / p.total);
     game.onFlight = (hud) => this.renderFlight(hud);
     game.onZoom = (spanKm) => { this.zoomVal.textContent = formatKm(spanKm); };
+    game.onLanding = (info) => this.showLanding(info);
+    document.getElementById('land-next')!.addEventListener('click', () => {
+      (document.getElementById('landing') as HTMLElement).classList.add('hidden');
+      game.nextFromModal();
+    });
     game.onCamMode = (mode) => {
       (document.getElementById('fpv') as HTMLElement).classList.toggle('hidden', mode !== 'parcel');
       this.camsEl.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.getAttribute('data-cam') === mode));
@@ -328,6 +343,45 @@ export class Ui {
       <div class="info-line"><span class="k">Направление ствола</span><span class="v">${this.game.getParams().azDeg.toFixed(1)}°</span></div>
       <div class="info-line"><span class="k">Баллы</span><span class="v">${round.score} · ${round.index + 1}/${round.total}</span></div>
     `;
+  }
+
+  /** Модалка после посадки: результат, разбор траектории и кнопка «дальше» */
+  private showLanding(info: LandingInfo): void {
+    const title = document.getElementById('land-title') as HTMLElement;
+    const city = document.getElementById('land-city') as HTMLElement;
+    const stats = document.getElementById('land-stats') as HTMLElement;
+    const advice = document.getElementById('land-advice') as HTMLElement;
+    const next = document.getElementById('land-next') as HTMLButtonElement;
+
+    const hit = info.valid && info.missKm < 50;
+    title.textContent = !info.valid ? 'Не засчитано' : hit ? 'Прямое попадание' : 'Посылка приземлилась';
+    title.className = `land-title${!info.valid ? ' bad' : hit ? ' good' : ''}`;
+    city.textContent = `${info.name} (${info.country})`;
+
+    stats.innerHTML = `
+      <div class="land-row"><span>отклонение</span><b>${info.valid && isFinite(info.missKm) ? formatKm(info.missKm) : 'потеряна'}</b></div>
+      <div class="land-row"><span>баллы</span><b class="accent">+${info.score}</b></div>
+      <div class="land-row"><span>всего</span><b>${info.total}</b></div>
+    `;
+
+    const dS = info.mine.speed - info.ideal.speed;
+    const dE = info.mine.elevDeg - info.ideal.elevDeg;
+    // азимут заворачиваем в −180…180, иначе получается «−192°»
+    const dA = (((info.mine.azDeg - info.ideal.azDeg + 540) % 360) + 360) % 360 - 180;
+    const sgn = (v: number, d = 2) => `${v > 0 ? '+' : ''}${v.toFixed(d)}`;
+    const worst = Math.abs(dS) / 1 > Math.abs(dE) / 1 && Math.abs(dS) / 1 > Math.abs(dA) / 1
+      ? 'скорость'
+      : Math.abs(dE) > Math.abs(dA) * 3 ? 'угол' : 'направление';
+    advice.innerHTML = `
+      <div class="adv-title">оптимальная траектория</div>
+      <div class="adv-ideal">${info.ideal.speed.toFixed(3)} км/с · ${info.ideal.elevDeg.toFixed(2)}° · ${info.ideal.azDeg.toFixed(2)}°</div>
+      <div class="adv-delta">разница: скорость ${sgn(dS)} · угол ${sgn(dE, 1)}° · направление ${sgn(dA, 1)}°</div>
+      <div class="adv-tip">больше всего расходится <b>${worst}</b> — правь в первую очередь.</div>
+    `;
+
+    next.textContent = info.last ? 'Итоги раунда' : `Следующая доставка ${info.index + 1}/${info.totalCount}`;
+    (document.getElementById('landing') as HTMLElement).classList.remove('hidden');
+    this.toast.classList.add('hidden');
   }
 
   private showBanner(text: string, index: number, total: number): void {
