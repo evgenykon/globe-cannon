@@ -45,6 +45,7 @@ export class Ui {
       </div>
 
       <div class="banner hidden" id="banner"></div>
+      <div class="left-col">
       <div class="info-box hidden" id="info-box"></div>
 
       <div class="controls hidden" id="controls">
@@ -61,8 +62,12 @@ export class Ui {
           <div class="val"><input type="range" id="az" min="0" max="360" step="0.05"><input type="number" id="az-n" min="0" max="360" step="0.05"><span class="unit">°</span></div>
         </div>
         <button id="fire" class="fire">ОТПРАВИТЬ ПОСЫЛКУ</button>
-        <button id="to-base" class="mini">⟲ К точке старта</button>
-        <div class="hint">Колесо мыши — зум, ЛКМ — вращение глобуса. Посылка не засчитывается, если прошла больше двух экваторов (${formatKm(MAX_PATH_KM)}).</div>
+        <div class="mini-row">
+          <button id="to-base" class="mini">⟲ К старту</button>
+          <button id="finish" class="mini">▸ Итоги</button>
+        </div>
+        <div class="hint">Колесо — зум, ЛКМ — вращение. Больше двух экваторов (${formatKm(MAX_PATH_KM)}) — не засчитывается.</div>
+      </div>
       </div>
 
       <div class="flight hidden" id="flight">
@@ -222,6 +227,7 @@ export class Ui {
 
     this.fireBtn.addEventListener('click', () => this.game.fire());
     document.getElementById('to-base')!.addEventListener('click', () => this.game.focusBase());
+    document.getElementById('finish')!.addEventListener('click', () => this.game.finishRound());
 
     document.getElementById('random-base')!.addEventListener('click', () => {
       const i = Math.floor(Math.random() * CITIES.length);

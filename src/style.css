@@ -49,10 +49,22 @@ html, body {
 .attrib { font-size: 10px; color: #5d7790; letter-spacing: 0.4px; }
 
 /* ---------- инфо ---------- */
-.info-box {
+.left-col {
   position: absolute;
   top: 52px;
   left: 22px;
+  bottom: 22px;
+  width: 372px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.info-box {
+  width: 100%;
+  flex: 0 0 auto;
   min-width: 216px;
   padding: 13px 15px;
   background: var(--panel);
@@ -68,10 +80,8 @@ html, body {
 
 /* ---------- панель управления ---------- */
 .controls {
-  position: absolute;
-  left: 22px;
-  bottom: 22px;
-  width: 372px;
+  flex: 0 0 auto;
+  width: 100%;
   padding: 16px 18px 14px;
   background: var(--panel);
   border: 1px solid var(--panel-brd);
@@ -403,9 +413,10 @@ table.cmp tfoot td {
   color: var(--accent2);
 }
 
+.mini-row { display: flex; gap: 8px; margin-top: 8px; }
 .mini {
+  flex: 1 1 0;
   width: 100%;
-  margin-top: 8px;
   padding: 7px;
   border-radius: 7px;
   border: 1px solid var(--panel-brd);

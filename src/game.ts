@@ -108,7 +108,7 @@ export class Game {
   private baseLabel!: { sprite: THREE.Sprite; set: (t: string) => void };
   private missLine!: THREE.Line;
   private deliveryFocus: { pos: THREE.Vector3; target: THREE.Vector3 } | null = null;
-  private missLabel!: { sprite: THREE.Sprite; set: (t: string) => void };
+  private missLabel!: { sprite: THREE.Sprite; set: (t: string, s2?: string) => void };
 
   private projectile: THREE.Mesh;
   private actualTrail: THREE.Line;
@@ -469,11 +469,11 @@ export class Game {
     return new THREE.Vector3(Math.cos(el) * Math.sin(az), Math.sin(el), -Math.cos(el) * Math.cos(az)).normalize();
   }
 
-  /** Текстовая подпись-спрайт: фиксированный размер в мире (уменьшается с зумом) */
-  private makeTextSprite(text: string, hUnits: number, color: string): { sprite: THREE.Sprite; set: (t: string) => void } {
+  /** Подпись-спрайт: до двух строк, фиксированный размер в мире (уменьшается с зумом) */
+  private makeTextSprite(text: string, hUnits: number, color: string, sub = ''): { sprite: THREE.Sprite; set: (t: string, s2?: string) => void } {
     const canvas = document.createElement('canvas');
     canvas.width = 512;
-    canvas.height = 128;
+    canvas.height = 256;
     const ctx = canvas.getContext('2d')!;
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
@@ -481,22 +481,38 @@ export class Game {
     texture.minFilter = THREE.LinearFilter;
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false }));
     sprite.renderOrder = 60;
-    sprite.scale.set(hUnits * 4, hUnits, 1);
-    const draw = (t: string) => {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      let size = 76;
-      ctx.font = `600 ${size}px "Segoe UI", Arial, sans-serif`;
-      while (ctx.measureText(t).width > 478 && size > 28) {
-        size -= 4;
-        ctx.font = `600 ${size}px "Segoe UI", Arial, sans-serif`;
+    sprite.scale.set(hUnits * 2, hUnits, 1);
+    const FONT = (size: number) => `600 ${size}px "Segoe UI", Arial, sans-serif`;
+    const fit = (str: string, start: number, min: number) => {
+      let size = start;
+      ctx.font = FONT(size);
+      while (ctx.measureText(str).width > 462 && size > min) {
+        size -= 2;
+        ctx.font = FONT(size);
       }
+      return size;
+    };
+    const draw = (t: string, s2 = sub) => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.lineWidth = 12;
-      ctx.strokeStyle = 'rgba(2,6,10,0.85)';
-      ctx.strokeText(t, 256, 66);
-      ctx.fillStyle = color;
-      ctx.fillText(t, 256, 66);
+      ctx.lineWidth = 14;
+      ctx.strokeStyle = 'rgba(2,6,10,0.88)';
+      if (s2) {
+        fit(t, 78, 30);
+        ctx.strokeText(t, 256, 88);
+        ctx.fillStyle = color;
+        ctx.fillText(t, 256, 88);
+        fit(s2, 62, 26);
+        ctx.strokeText(s2, 256, 182);
+        ctx.fillStyle = 'rgba(226,236,245,0.95)';
+        ctx.fillText(s2, 256, 182);
+      } else {
+        fit(t, 150, 48);
+        ctx.strokeText(t, 256, 128);
+        ctx.fillStyle = color;
+        ctx.fillText(t, 256, 128);
+      }
       texture.needsUpdate = true;
     };
     draw(text);
@@ -557,7 +573,7 @@ export class Game {
     this.barrelPivot.add(this.elevLabel.sprite);
 
     // подпись базы — плоская наклейка на поверхности южнее платформы
-    this.baseLabel = this.makeTextSprite('', 0.0028, '#eaf4ff');
+    this.baseLabel = this.makeTextSprite('', 0.0040, '#eaf4ff');
     this.baseLabel.sprite.position.set(0, 0.0018, 0.0122);
     this.cannonGroup.add(this.baseLabel.sprite);
   }
@@ -625,7 +641,7 @@ export class Game {
     this.targetMarker.add(pin);
 
     // подпись цели: город (страна), наклейка на поверхности
-    const nameLabel = this.makeTextSprite(`${this.target!.name} (${this.target!.country})`, 0.0028, '#ffd9dd');
+    const nameLabel = this.makeTextSprite(this.target!.name, 0.0055, '#ffd9dd', this.target!.country);
     nameLabel.sprite.position.set(0, 0.0018, 0.0122);
     this.targetMarker.add(nameLabel.sprite);
 
@@ -844,6 +860,14 @@ export class Game {
 
   getParams(): ShotParams {
     return this.params;
+  }
+
+  /** Завершить раунд досрочно и показать таблицу */
+  finishRound(): void {
+    if (this.phase === 'result') return;
+    this.animating = false;
+    this.setPhase('result');
+    this.onRoundEnd?.(this.rows, this.totalScore());
   }
 
   /** Вернуть камеру к точке старта (базе) */
@@ -1128,7 +1152,8 @@ export class Game {
     this.missLine.computeLineDistances();
     this.missLine.visible = true;
 
-    this.missLabel.set(isFinite(missKm) ? `промах ${formatKm(missKm)}` : 'посылка потеряна');
+    if (isFinite(missKm)) this.missLabel.set(formatKm(missKm), 'промах');
+    else this.missLabel.set('потеряна', 'посылка');
 
     // камера на паузе охватывает и точку падения, и цель
     const midPoint = a.clone().add(b).normalize();
@@ -1146,13 +1171,13 @@ export class Game {
     const perp = new THREE.Vector3().crossVectors(midPoint, b.clone().sub(a));
     if (perp.lengthSq() < 1e-12) perp.copy(midPoint);
     perp.normalize();
-    const labelPos = midPoint.clone().multiplyScalar(DISPLAY_R * 1.004).addScaledVector(perp, 0.0075);
+    const labelPos = midPoint.clone().multiplyScalar(DISPLAY_R * 1.03).addScaledVector(perp, 0.0075);
     this.missLabel.sprite.position.copy(labelPos);
     this.missLabel.sprite.visible = true;
     // размер подписи подбираем так, чтобы она читалась при текущем удалении камеры
     const camDistToLabel = Math.max(0.005, this.deliveryFocus ? this.deliveryFocus.pos.distanceTo(labelPos) : 0.05);
-    const labelH = 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * camDistToLabel * 0.045;
-    this.missLabel.sprite.scale.set(labelH * 4, labelH, 1);
+    const labelH = 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * camDistToLabel * 0.09;
+    this.missLabel.sprite.scale.set(labelH * 2, labelH, 1);
   }
 
   /** Поза камеры наводки: южнее базы, 45° над горизонтом, взгляд на север */
