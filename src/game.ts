@@ -105,8 +105,10 @@ export class Game {
   private globeMesh: THREE.Mesh | null = null;
   private graticule: THREE.LineSegments | null = null;
   private gridLabels: THREE.Sprite[] = [];
+  /** окружность: куда долетит залп в 1 км/с при текущем угле */
   /** облака дыма/пыли */
   private bursts: Burst[] = [];
+  private rangeRing!: THREE.Line;
   private globeMaterial: THREE.MeshPhongMaterial;
   private detailLevels = new Map<string, Map<number, DetailLevel>>();
   private detailBusy = new Set<string>();
@@ -236,6 +238,15 @@ export class Game {
 
     this.aimRay = this.makeLine(0x35e0ff, 0.9);
     this.aimRay.visible = false;
+    this.rangeRing = new THREE.Line(
+      new THREE.BufferGeometry(),
+      new THREE.LineDashedMaterial({ color: 0x8fe3ff, dashSize: 0.0022, gapSize: 0.0018, transparent: true, opacity: 0.5 })
+    );
+    this.rangeRing.frustumCulled = false;
+    this.rangeRing.renderOrder = 12;
+    this.rangeRing.visible = false;
+    this.scene.add(this.rangeRing);
+
     this.actualTrailGeom = new THREE.BufferGeometry();
     this.actualTrail = new THREE.Line(this.actualTrailGeom, new THREE.LineBasicMaterial({ color: 0xffc447 }));
     this.actualTrail.frustumCulled = false;
@@ -681,6 +692,40 @@ export class Game {
   }
 
   /** Рисунок компаса для декали на поверхности */
+  /** Окружность дальности для 1 км/с: R = v²·sin(2θ)/g */
+  private updateRangeRing(): void {
+    if (!this.origin) {
+      this.rangeRing.visible = false;
+      return;
+    }
+    const el = (this.params.elevDeg * Math.PI) / 180;
+    const vMs = 1000; // 1 км/с
+    const rangeKm = (vMs * vMs * Math.sin(2 * el)) / 9.80665 / 1000;
+    if (!(rangeKm > 0.5)) {
+      this.rangeRing.visible = false;
+      return;
+    }
+    const lat1 = (this.origin.lat * Math.PI) / 180;
+    const lon1 = (this.origin.lon * Math.PI) / 180;
+    const dAng = rangeKm / R_EARTH;
+    const pts: THREE.Vector3[] = [];
+    const steps = 180;
+    for (let i = 0; i <= steps; i++) {
+      const brg = (i / steps) * Math.PI * 2;
+      const lat2 = Math.asin(Math.sin(lat1) * Math.cos(dAng) + Math.cos(lat1) * Math.sin(dAng) * Math.cos(brg));
+      const lon2 = lon1 + Math.atan2(
+        Math.sin(brg) * Math.sin(dAng) * Math.cos(lat1),
+        Math.cos(dAng) - Math.sin(lat1) * Math.sin(lat2)
+      );
+      pts.push(latLonToVec3((lat2 * 180) / Math.PI, (lon2 * 180) / Math.PI, DISPLAY_R * 1.0012));
+    }
+    this.rangeRing.geometry.dispose();
+    this.rangeRing.geometry = new THREE.BufferGeometry().setFromPoints(pts);
+    (this.rangeRing.material as THREE.LineDashedMaterial).needsUpdate = true;
+    this.rangeRing.computeLineDistances();
+    this.rangeRing.visible = true;
+  }
+
   private makeCompassTexture(): THREE.CanvasTexture {
     const S = 512; // логическая сетка рисования
     const cv = document.createElement('canvas');
@@ -942,6 +987,7 @@ export class Game {
 
   /** Обновление приборов под текущие параметры запуска */
   private updateGauges(): void {
+    this.updateRangeRing();
     const el = (this.params.elevDeg * Math.PI) / 180;
     const R = 0.0125;
     const pts: THREE.Vector3[] = [];
