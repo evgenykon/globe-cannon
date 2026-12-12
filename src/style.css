@@ -8,6 +8,8 @@
   --accent2: #ffc447;
   --red: #ff4d5e;
   --green: #64f0a0;
+  /* нативные контролы (список <select>, скроллбары) — в тёмной схеме */
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -221,6 +223,15 @@ select {
   border-radius: 8px;
   color: var(--fg);
   font-size: 13px;
+}
+select option,
+select optgroup {
+  background: #0b1420;
+  color: var(--fg);
+}
+select option:checked {
+  background: #123043;
+  color: #fff;
 }
 .start-actions { display: flex; gap: 10px; margin-top: 20px; }
 .primary, .ghost {
