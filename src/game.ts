@@ -533,15 +533,20 @@ export class Game {
       this.impactMarker.add(burst);
       this.impactMarker.visible = true;
     } else if (this.result.flight.outcome === 'moon') {
-      // финальная камера — у Луны
-      const moonPos = this.moonMesh.position;
-      this.controls.target.copy(moonPos);
-      this.camera.position.copy(moonPos.clone().add(new THREE.Vector3(0, 0.8, 0.9)));
+      // финальная камера у Луны, но Луна смещена влево — по центру откроется карточка результата
+      const moonPos = this.moonMesh.position.clone();
+      const camDir = new THREE.Vector3(0.5, 0.55, 0.67).normalize();
+      const dist = 1.7;
+      this.camera.position.copy(moonPos).addScaledVector(camDir, dist);
+      const forward = moonPos.clone().sub(this.camera.position).normalize();
+      const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+      this.controls.target.copy(moonPos).addScaledVector(right, dist * 0.34);
       this.controls.update();
     } else {
-      // снаряд ушёл: отдаляемся, показываем Землю целиком
-      this.controls.target.set(0, 0, 0);
-      this.camera.position.set(0, 0.8, 5.2);
+      // снаряд ушёл: отдаляемся и показываем Землю целиком, слева от карточки результата
+      const dist = 6.2;
+      this.camera.position.set(0, 1.4, dist);
+      this.controls.target.set(dist * 0.18, 0, 0);
       this.controls.update();
     }
 
