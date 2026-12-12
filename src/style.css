@@ -445,3 +445,34 @@ table.cmp tfoot td {
   letter-spacing: 0.6px;
 }
 .zoom-hud b { color: var(--accent); font-size: 13px; font-weight: 600; }
+
+.cams {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  padding: 5px;
+  background: var(--panel);
+  border: 1px solid var(--panel-brd);
+  border-radius: 9px;
+  backdrop-filter: blur(12px);
+}
+.cams button {
+  width: 38px;
+  height: 30px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+.cams button:hover { color: var(--fg); background: rgba(255, 255, 255, 0.1); }
+.cams button.active {
+  color: #071018;
+  background: linear-gradient(180deg, #4fe0ff, #2f8dff);
+  border-color: rgba(79, 224, 255, 0.7);
+}

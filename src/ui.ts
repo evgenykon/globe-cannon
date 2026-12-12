@@ -25,6 +25,7 @@ export class Ui {
   private azNum: HTMLInputElement;
   private fireBtn: HTMLButtonElement;
 
+  private camsEl!: HTMLElement;
   private zoomVal!: HTMLElement;
   private flT!: HTMLElement;
   private flAlt!: HTMLElement;
@@ -69,6 +70,13 @@ export class Ui {
         </div>
         <div class="hint">Колесо — зум, ЛКМ — вращение. Больше двух экваторов (${formatKm(MAX_PATH_KM)}) — не засчитывается.</div>
       </div>
+      </div>
+
+      <div class="cams hidden" id="cams">
+        <button data-cam="side" title="Вид сбоку">◧</button>
+        <button data-cam="parcel" title="Вид из посылки">📦</button>
+        <button data-cam="launch" title="Вид с точки старта">🚀</button>
+        <button data-cam="finish" title="Вид с точки финиша">🎯</button>
       </div>
 
       <div class="zoom-hud" id="zoom-hud"><span>зум</span><b id="zoom-val">—</b></div>
@@ -233,6 +241,14 @@ export class Ui {
     this.fireBtn.addEventListener('click', () => this.game.fire());
     document.getElementById('to-base')!.addEventListener('click', () => this.game.focusBase());
     document.getElementById('finish')!.addEventListener('click', () => this.game.finishRound());
+    this.camsEl = document.getElementById('cams')!;
+    this.camsEl.querySelectorAll('button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.getAttribute('data-cam') as 'side' | 'parcel' | 'launch' | 'finish';
+        this.game.setFlightCamMode(mode);
+        this.camsEl.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b === btn));
+      });
+    });
 
     document.getElementById('random-base')!.addEventListener('click', () => {
       const i = Math.floor(Math.random() * CITIES.length);
@@ -257,6 +273,10 @@ export class Ui {
     this.controlsBox.classList.toggle('hidden', !aiming);
     this.infoBox.classList.toggle('hidden', phase === 'setup' || phase === 'loading' || phase === 'result');
     this.flightBox.classList.toggle('hidden', phase !== 'flight');
+    this.camsEl.classList.toggle('hidden', phase !== 'flight');
+    if (phase === 'flight') {
+      this.camsEl.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.getAttribute('data-cam') === 'side'));
+    }
     if (phase === 'loading') this.loadingBox.classList.remove('hidden');
     if (phase === 'aim') {
       this.loadingBox.classList.add('hidden');

@@ -160,6 +160,8 @@ export class Game {
   private launchHold = 0;
   /** задержка камеры на месте падения, пока пыль разлетается */
   private landHold = 0;
+  /** режим камеры в полёте: сбоку / из посылки / со старта / с финиша */
+  flightCamMode: 'side' | 'parcel' | 'launch' | 'finish' = 'side';
   private raycaster = new THREE.Raycaster();
   /** плавный возврат камеры к точке старта по кнопке */
   private focusingBase = false;
@@ -207,6 +209,8 @@ export class Game {
     // capture: true — цепляем точку ДО того, как OrbitControls начнёт вращение
     cv.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || !this.controls.enabled) return;
+      // на наводке центр вращения — всегда точка старта, хватать точку под курсором нельзя
+      if (this.phase === 'aim') return;
       const hit = this.pickSurface(e.clientX, e.clientY);
       if (hit) {
         this.controls.target.copy(hit).multiplyScalar(1.004);
@@ -1326,6 +1330,11 @@ export class Game {
     if (this.origin) this.camera.up.copy(localFrame(this.origin.lat, this.origin.lon).up);
   }
 
+  setFlightCamMode(mode: 'side' | 'parcel' | 'launch' | 'finish'): void {
+    this.flightCamMode = mode;
+    this.userOrbitUntil = 0;
+  }
+
   setTimeScale(scale: number): void {
     this.timeScale = scale;
   }
@@ -1388,6 +1397,7 @@ export class Game {
     this.aimRay.visible = false;
     this.impactMarker.visible = false;
 
+    this.flightCamMode = 'side';
     this.launchSmoke();
     this.launchHold = 1.1;
     this.animating = true;
@@ -1569,6 +1579,28 @@ export class Game {
       const side = new THREE.Vector3().crossVectors(vel, up);
       if (side.lengthSq() < 1e-9) side.set(1, 0, 0);
       side.normalize();
+
+      if (this.flightCamMode === 'parcel') {
+        // вид из самой посылки: чуть позади и выше, смотрим вперёд по ходу
+        const camPos = pos.clone().addScaledVector(vel, -0.0018).addScaledVector(up, 0.0011);
+        this.camera.position.lerp(camPos, 1 - Math.pow(0.002, dt));
+        this.controls.target.lerp(pos.clone().addScaledVector(vel, 0.004), 1 - Math.pow(0.002, dt));
+        this.camera.lookAt(this.controls.target);
+        this.controls.update();
+      } else if (this.flightCamMode === 'launch' || this.flightCamMode === 'finish') {
+        // неподвижная камера на старте или на финише, следит за посылкой
+        const anchorCity = this.flightCamMode === 'launch' ? this.origin : this.target;
+        if (anchorCity) {
+          const anchorUp = localFrame(anchorCity.lat, anchorCity.lon).up;
+          const anchorPos = latLonToVec3(anchorCity.lat, anchorCity.lon, DISPLAY_R * 1.0005)
+            .addScaledVector(anchorUp, 0.018);
+          this.camera.up.copy(anchorUp);
+          this.camera.position.lerp(anchorPos, 1 - Math.pow(0.0008, dt));
+          this.controls.target.lerp(pos, 1 - Math.pow(0.0008, dt));
+          this.camera.lookAt(this.controls.target);
+          this.controls.update();
+        }
+      } else {
       // отходим с ростом пути: близко у старта, широко на длинной дуге
       const grow = Math.min(1, pathKm / 20000);
       const d = 0.16 + r * 0.28 + grow * 0.55;
@@ -1581,6 +1613,7 @@ export class Game {
       this.controls.target.lerp(pos, 1 - Math.pow(0.0015, dt));
       this.camera.lookAt(pos);
       this.controls.update();
+      }
     }
 
       if (this.flightT >= this.flightEndT) this.finishFlight();
@@ -1749,6 +1782,8 @@ export class Game {
   private setPhase(phase: Phase): void {
     this.phase = phase;
     this.controls.enabled = phase === 'aim' || phase === 'setup' || phase === 'flight' || phase === 'delivery';
+    // колесо в наводке не смещает центр вращения — иначе пушка уезжает из кадра
+    this.controls.zoomToCursor = phase !== 'aim';
     this.onPhase?.(phase);
   }
 
