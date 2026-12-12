@@ -8,6 +8,7 @@ import {
   buildGlobeGeometry,
   buildPatchGeometry,
   featherTexture,
+  releaseTileImages,
   ATTRIBUTION,
   type TileLayer,
   type ProgressInfo,
@@ -142,8 +143,8 @@ export class Game {
     this.projectile = new THREE.Mesh(new THREE.SphereGeometry(0.006, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffd479 }));
     this.projectile.visible = false;
     const glow = new THREE.Mesh(
-      new THREE.SphereGeometry(0.013, 16, 12),
-      new THREE.MeshBasicMaterial({ color: 0xff8844, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false })
+      new THREE.SphereGeometry(0.009, 16, 12),
+      new THREE.MeshBasicMaterial({ color: 0xff8844, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false })
     );
     this.projectile.add(glow);
     this.scene.add(this.projectile);
@@ -286,6 +287,11 @@ export class Game {
     }
     const geo = buildGlobeGeometry(DISPLAY_R, layer, 384, 192);
     if (layer) {
+      if (this.globeMaterial.map) {
+        // старая текстура (зум 2) больше не нужна — освобождаем видеопамять
+        this.globeMaterial.map.dispose();
+        this.globeMaterial.map = null;
+      }
       this.globeMaterial.map = layer.texture;
       this.globeMaterial.color.set(0xffffff);
       this.globeMaterial.needsUpdate = true;
@@ -418,10 +424,19 @@ export class Game {
 
   async loadWorld(): Promise<void> {
     try {
+      // быстрый черновик (зум 2, 16 тайлов) — сразу видно планету
       const quick = await compositeWorld(2, this.onWorldProgress);
       this.buildGlobe(quick);
-      const detailed = await compositeWorld(4, this.onWorldProgress);
-      this.buildGlobe(detailed);
+      releaseTileImages();
+      // постоянная текстура глобуса: зум 3 = 2048×2048 (16 МБ RGBA вместо 67 МБ у зума 4)
+      const detailed = await compositeWorld(3, this.onWorldProgress).catch((e) => {
+        console.warn('world z3 failed, остаёмся на z2', e);
+        return null;
+      });
+      if (detailed) {
+        this.buildGlobe(detailed);
+        releaseTileImages();
+      }
       this.setPhase('setup');
     } catch (e) {
       this.onError?.('Не удалось загрузить спутниковые снимки: ' + (e as Error).message);
@@ -458,24 +473,31 @@ export class Game {
   }
 
   private async addDetailPatch(city: City): Promise<void> {
+    // два уровня: обзорный (±9°, зум 6) и детальный (±1.1°, зум 9)
+    await this.addPatchLayer(city, 6, 9, DISPLAY_R * 1.0005, 2);
+    await this.addPatchLayer(city, 9, 1.1, DISPLAY_R * 1.0012, 3);
+  }
+
+  private async addPatchLayer(city: City, z: number, halfSpanDeg: number, radius: number, order: number): Promise<void> {
     try {
-      const layer = await compositeRegion(9, { lat: city.lat, lon: city.lon }, 1.1, this.onRegionProgress);
+      const layer = await compositeRegion(z, { lat: city.lat, lon: city.lon }, halfSpanDeg, this.onRegionProgress, false);
+      releaseTileImages();
       featherTexture(layer.texture, layer.canvas, 90);
-      const span = 2.0;
-      const geo = buildPatchGeometry(DISPLAY_R * 1.0006, layer, span, span, { lat: city.lat, lon: city.lon }, 96);
+      const span = halfSpanDeg * 2;
+      const geo = buildPatchGeometry(radius, layer, span, span, { lat: city.lat, lon: city.lon }, 96);
       const mat = new THREE.MeshBasicMaterial({
         map: layer.texture,
         transparent: true,
         depthWrite: false,
         polygonOffset: true,
-        polygonOffsetFactor: -2,
+        polygonOffsetFactor: -2 - order,
       });
       const mesh = new THREE.Mesh(geo, mat);
-      mesh.renderOrder = 2;
+      mesh.renderOrder = order;
       this.scene.add(mesh);
       this.patches.push(mesh);
     } catch (e) {
-      console.warn('detail patch failed', city.name, e);
+      console.warn('detail patch failed', city.name, z, e);
     }
   }
 
@@ -662,6 +684,9 @@ export class Game {
       const t = Math.min(this.flightT, this.flightEndT);
       const { pos, idx, pathKm } = this.sampleAt(t);
       this.projectile.position.copy(pos);
+      // снаряд — маркер постоянного экранного размера, а не 38-километровый шар
+      const camDist = this.camera.position.distanceTo(pos);
+      this.projectile.scale.setScalar(THREE.MathUtils.clamp(camDist, 0.05, 30));
       this.actualTrailGeom.setDrawRange(0, Math.max(2, idx + 1));
 
       const altKm = Math.max(0, pos.length() - DISPLAY_R) * R_EARTH;

@@ -76,11 +76,25 @@ export interface ProgressInfo {
   failed: number;
 }
 
-function makeLayer(canvas: HTMLCanvasElement, z: number, x0: number, x1: number, y0: number, y1: number): TileLayer {
+function makeLayer(
+  canvas: HTMLCanvasElement,
+  z: number,
+  x0: number,
+  x1: number,
+  y0: number,
+  y1: number,
+  mipmaps = true
+): TileLayer {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = mipmaps;
+  texture.anisotropy = mipmaps ? 4 : 1;
+  if (mipmaps) {
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+  } else {
+    // патчи смотрят почти 1:1, мипмапы им не нужны — экономит треть видеопамяти
+    texture.minFilter = THREE.LinearFilter;
+  }
   texture.magFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
   const nx = x1 - x0 + 1;
@@ -111,7 +125,8 @@ export async function compositeTiles(
   x1: number,
   y0: number,
   y1: number,
-  onProgress?: (info: ProgressInfo) => void
+  onProgress?: (info: ProgressInfo) => void,
+  mipmaps = true
 ): Promise<TileLayer> {
   const nx = x1 - x0 + 1;
   const ny = y1 - y0 + 1;
@@ -140,13 +155,18 @@ export async function compositeTiles(
     onProgress?.({ loaded, total: coords.length, failed });
   });
 
-  return makeLayer(canvas, z, x0, x1, y0, y1);
+  return makeLayer(canvas, z, x0, x1, y0, y1, mipmaps);
+}
+
+/** Освободить раскодированные тайлы: после композита они больше не нужны */
+export function releaseTileImages(): void {
+  imageCache.clear();
 }
 
 /** Весь мир на заданном зуме (Web Mercator, до ±85°) */
-export function compositeWorld(z: number, onProgress?: (info: ProgressInfo) => void): Promise<TileLayer> {
+export function compositeWorld(z: number, onProgress?: (info: ProgressInfo) => void, mipmaps = true): Promise<TileLayer> {
   const n = Math.pow(2, z);
-  return compositeTiles(z, 0, n - 1, 0, n - 1, onProgress);
+  return compositeTiles(z, 0, n - 1, 0, n - 1, onProgress, mipmaps);
 }
 
 /** Регион вокруг точки: halfSpanDeg — половина охвата по широте/долготе */
@@ -154,7 +174,8 @@ export function compositeRegion(
   z: number,
   center: { lat: number; lon: number },
   halfSpanDeg: number,
-  onProgress?: (info: ProgressInfo) => void
+  onProgress?: (info: ProgressInfo) => void,
+  mipmaps = true
 ): Promise<TileLayer> {
   const west = center.lon - halfSpanDeg;
   const east = center.lon + halfSpanDeg;
@@ -164,7 +185,7 @@ export function compositeRegion(
   const x1 = Math.floor(mercX(east, z));
   const y0 = Math.floor(mercY(north, z));
   const y1 = Math.floor(mercY(south, z));
-  return compositeTiles(z, x0, x1, y0, y1, onProgress);
+  return compositeTiles(z, x0, x1, y0, y1, onProgress, mipmaps);
 }
 
 /** Геометрия глобуса: сетка широт/долгот с Меркаторными UV */
