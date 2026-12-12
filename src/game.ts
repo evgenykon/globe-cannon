@@ -132,6 +132,7 @@ export class Game {
   private playRate = BASE_RATE;
   /** до какого момента камера слушается игрока (вращение вокруг посылки) */
   private userOrbitUntil = 0;
+  private raycaster = new THREE.Raycaster();
   /** плавный возврат камеры к точке старта по кнопке */
   private focusingBase = false;
   private animating = false;
@@ -166,11 +167,23 @@ export class Game {
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
     this.controls.rotateSpeed = 0.55;
-    this.controls.zoomSpeed = 0.8;
+    this.controls.zoomSpeed = 0.9;
+    this.controls.zoomToCursor = true;
     this.controls.minDistance = 0.02;
     this.controls.maxDistance = 140;
     // правая кнопка — вращение вокруг цели съёмки (посылки в полёте)
     this.controls.mouseButtons.RIGHT = THREE.MOUSE.ROTATE;
+    // --- навигация «как в Google Earth»: тянем за точку под курсором ---
+    const cv = this.renderer.domElement;
+    // capture: true — цепляем точку ДО того, как OrbitControls начнёт вращение
+    cv.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || !this.controls.enabled) return;
+      const hit = this.pickSurface(e.clientX, e.clientY);
+      if (hit) {
+        this.controls.target.copy(hit).multiplyScalar(1.004);
+        this.controls.update();
+      }
+    }, true);
     this.controls.addEventListener('start', () => {
       this.userOrbitUntil = Number.POSITIVE_INFINITY;
     });
@@ -1056,10 +1069,6 @@ export class Game {
     }
     this.updateDetailLevels();
 
-    // «верх» камеры — местная вертикаль: иначе на широте базы горизонт завален
-    const wantUp = this.desiredUp();
-    this.camera.up.lerp(wantUp, 1 - Math.pow(0.05, dt)).normalize();
-
     if (this.animating) {
       if (this.timeScale > 0) {
         this.flightT += dt * this.playRate * this.timeScale;
@@ -1097,6 +1106,7 @@ export class Game {
     } else {
       const r = pos.length();
       const up = pos.clone().normalize();
+      this.camera.up.copy(up);
       const aheadIdx = Math.min(idx + 2, this.flightPoints.length - 1);
       const vel = this.flightPoints[aheadIdx].clone().sub(pos);
       if (vel.lengthSq() < 1e-12) vel.copy(up).cross(new THREE.Vector3(1, 0, 0));
@@ -1195,11 +1205,17 @@ export class Game {
   }
 
   /** Поза камеры наводки: южнее базы, 45° над горизонтом, взгляд на север */
-  /** Куда должен смотреть «верх» камеры: местная вертикаль базы или снаряда */
-  private desiredUp(): THREE.Vector3 {
-    if (this.animating) return this.projectile.position.clone().normalize();
-    if (this.origin) return localFrame(this.origin.lat, this.origin.lon).up;
-    return new THREE.Vector3(0, 1, 0);
+  /** Точка поверхности шара под экранными координатами (для захвата и зума к курсору) */
+  private pickSurface(clientX: number, clientY: number): THREE.Vector3 | null {
+    if (!this.globeMesh) return null;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1
+    );
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const hits = this.raycaster.intersectObject(this.globeMesh, false);
+    return hits.length > 0 ? hits[0].point.clone() : null;
   }
 
   private aimCameraPose(): { pos: THREE.Vector3; target: THREE.Vector3 } {
