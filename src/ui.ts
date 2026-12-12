@@ -52,7 +52,7 @@ export class Ui {
       <div class="controls hidden" id="controls">
         <div class="row">
           <label>Сила запуска</label>
-          <div class="val"><input type="range" id="speed" min="0.5" max="12" step="0.001"><input type="number" id="speed-n" min="0.5" max="12" step="0.001"><span class="unit">км/с</span></div>
+          <div class="val"><input type="range" id="speed" min="1" max="12" step="0.001"><input type="number" id="speed-n" min="1" max="12" step="0.001"><span class="unit">км/с</span></div>
         </div>
         <div class="row">
           <label>Угол к горизонту</label>

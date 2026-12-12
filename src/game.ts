@@ -1277,7 +1277,11 @@ export class Game {
   }
 
   setParams(params: ShotParams): void {
-    this.params = params;
+    this.params = {
+      speed: THREE.MathUtils.clamp(params.speed, 1, 12),
+      elevDeg: THREE.MathUtils.clamp(params.elevDeg, 0, 89),
+      azDeg: THREE.MathUtils.clamp(params.azDeg, -180, 180),
+    };
     this.updateCannonOrientation();
   }
 
