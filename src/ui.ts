@@ -392,7 +392,7 @@ export class Ui {
         <div class="adv-ideal">${info.ideal.speed.toFixed(3)} км/с · ${info.ideal.elevDeg.toFixed(2)}° · ${info.ideal.azDeg.toFixed(2)}°</div>
         <div class="adv-delta">разница: скорость ${sgn(dS)} · угол ${sgn(dE, 1)}° · направление ${sgn(dA, 1)}°</div>
         <div class="adv-tip">больше всего расходится <b>${worst}</b> — правь в первую очередь.</div>
-        ${worst === 'направление' ? '<div class="adv-hint">Цель просвечивает сквозь глобус — покрути камеру, чтобы увидеть, куда она на самом деле.</div>' : ''}
+        ${worst === 'направление' ? '<div class="adv-hint">Цель видна даже сквозь глобус — покрути глобус мышью, чтобы понять, где она на самом деле.</div>' : ''}
       `;
     }
 
