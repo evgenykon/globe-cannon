@@ -875,7 +875,8 @@ export class Game {
 
     const mid = el / 2;
     // подпись — сбоку от дуги (в стороне от ствола и от баннера сверху)
-    this.elevLabel.sprite.position.set(-0.0145, Math.sin(mid) * R * 0.95, Math.cos(mid) * R * 0.95);
+    // подпись — вплотную к дуге угла, чуть в стороне от линии
+    this.elevLabel.sprite.position.set(-0.0024, Math.sin(mid) * R * 1.06, Math.cos(mid) * R * 1.06);
     this.elevLabel.set(`${this.params.elevDeg.toFixed(1)}°`);
 
   }
