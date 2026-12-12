@@ -1,6 +1,6 @@
 import { CITIES, type City } from './cities';
 import { formatDuration, formatKm } from './geo';
-import { TIME_SCALES, type DeliveryRow, type FlightHud, type Game, type LandingInfo, type Phase } from './game';
+import { GOLF_HIT_KM, golfMultiplier, TIME_SCALES, type DeliveryRow, type FlightHud, type Game, type GameMode, type LandingInfo, type Phase } from './game';
 import { MAX_PATH_KM, type ShotParams, type ShotResult } from './ballistics';
 
 export class Ui {
@@ -33,10 +33,10 @@ export class Ui {
   private flPath!: HTMLElement;
   private flMoon!: HTMLElement;
   private tsButtons: HTMLButtonElement[] = [];
-  private countButtons: HTMLButtonElement[] = [];
 
   private params: ShotParams = { speed: 6.5, elevDeg: 45, azDeg: 0 };
-  private parcelCount = 5;
+  private gameMode: GameMode = 'scatter';
+  private modeButtons: HTMLButtonElement[] = [];
 
   constructor(private game: Game) {
     const root = document.getElementById('ui')!;
@@ -124,7 +124,7 @@ export class Ui {
             <select id="base"></select>
           </div>
           <div class="field">
-            <label>Посылок в раунде</label>
+            <label>Тип игры</label>
             <div class="seg" id="count-row"></div>
           </div>
           <div class="start-actions">
@@ -211,13 +211,18 @@ export class Ui {
 
   private buildCountButtons(): void {
     this.countRow.innerHTML = '';
-    this.countButtons = [3, 5, 7].map((n) => {
+    const modes: [GameMode, string, string][] = [
+      ['scatter', 'Разбрасывание', 'Пять разных городов — по одной посылке в каждый'],
+      ['golf', 'Гольф', `Одна цель. Каждый следующий удар — с места прошлого падения, попадание в ${GOLF_HIT_KM} км`],
+    ];
+    this.modeButtons = modes.map(([mode, label, title]) => {
       const b = document.createElement('button');
-      b.className = 'seg-btn' + (n === this.parcelCount ? ' active' : '');
-      b.textContent = String(n);
+      b.className = 'seg-btn' + (mode === this.gameMode ? ' active' : '');
+      b.textContent = label;
+      b.title = title;
       b.addEventListener('click', () => {
-        this.parcelCount = n;
-        for (const btn of this.countButtons) btn.classList.toggle('active', btn === b);
+        this.gameMode = mode;
+        for (const btn of this.modeButtons) btn.classList.toggle('active', btn === b);
       });
       this.countRow.appendChild(b);
       return b;
@@ -281,7 +286,7 @@ export class Ui {
       this.startScreen.classList.add('hidden');
       this.loadingBox.classList.add('hidden');
       try {
-        await this.game.startRound(base, this.parcelCount);
+        await this.game.startRound(base, this.gameMode);
         this.syncInputs(this.game.getParams());
       } catch (e) {
         console.error(e);
@@ -341,7 +346,10 @@ export class Ui {
       <div class="info-line"><span class="k">Получатель</span><span class="v accent">${target.name}</span></div>
       <div class="info-line"><span class="k">По глобусу</span><span class="v">${formatKm(info.distanceKm)}</span></div>
       <div class="info-line"><span class="k">Направление ствола</span><span class="v">${this.game.getParams().azDeg.toFixed(1)}°</span></div>
-      <div class="info-line"><span class="k">Баллы</span><span class="v">${round.score} · ${round.index + 1}/${round.total}</span></div>
+      ${round.mode === 'golf'
+        ? `<div class="info-line"><span class="k">Удар</span><span class="v">${Math.min(round.index + 1, round.total)}/${round.total}</span></div>
+           <div class="info-line"><span class="k">Баллы</span><span class="v">${round.score}</span></div>`
+        : `<div class="info-line"><span class="k">Баллы</span><span class="v">${round.score} · ${round.index + 1}/${round.total}</span></div>`}
     `;
   }
 
@@ -353,16 +361,26 @@ export class Ui {
     const advice = document.getElementById('land-advice') as HTMLElement;
     const next = document.getElementById('land-next') as HTMLButtonElement;
 
-    const hit = info.valid && info.missKm < 50;
-    title.textContent = !info.valid ? 'Не засчитано' : hit ? 'Прямое попадание' : 'Посылка приземлилась';
-    title.className = `land-title${!info.valid ? ' bad' : hit ? ' good' : ''}`;
+    const golf = info.mode === 'golf';
+    const hit = golf ? info.hit : info.valid && info.missKm < 50;
+    title.textContent = golf
+      ? hit ? 'Лунка закрыта' : info.last ? 'Попытки кончились' : 'Удар с места падения'
+      : !info.valid ? 'Не засчитано' : hit ? 'Прямое попадание' : 'Посылка приземлилась';
+    title.className = `land-title${!info.valid && !golf ? ' bad' : hit ? ' good' : ''}`;
     city.textContent = `${info.name} (${info.country})`;
 
-    stats.innerHTML = `
-      <div class="land-row"><span>отклонение</span><b>${info.valid && isFinite(info.missKm) ? formatKm(info.missKm) : 'потеряна'}</b></div>
-      <div class="land-row"><span>баллы</span><b class="accent">+${info.score}</b></div>
-      <div class="land-row"><span>всего</span><b>${info.total}</b></div>
-    `;
+    stats.innerHTML = golf
+      ? `
+        <div class="land-row"><span>отклонение</span><b>${info.valid && isFinite(info.missKm) ? formatKm(info.missKm) : 'потеряна'}</b></div>
+        <div class="land-row"><span>удар</span><b>${info.attempt} / ${info.maxAttempts}</b></div>
+        <div class="land-row"><span>множитель</span><b>×${info.multiplier}</b></div>
+        ${info.last ? `<div class="land-row"><span>баллы</span><b class="accent">+${info.score}</b></div>` : ''}
+      `
+      : `
+        <div class="land-row"><span>отклонение</span><b>${info.valid && isFinite(info.missKm) ? formatKm(info.missKm) : 'потеряна'}</b></div>
+        <div class="land-row"><span>баллы</span><b class="accent">+${info.score}</b></div>
+        <div class="land-row"><span>всего</span><b>${info.total}</b></div>
+      `;
 
     if (info.score > 0) {
       // есть баллы — вместо разбора траектории хвалим (шкала: 100·e^(−промах/300 км))
@@ -396,7 +414,11 @@ export class Ui {
       `;
     }
 
-    next.textContent = info.last ? 'Итоги раунда' : `Следующая доставка ${info.index + 1}/${info.totalCount}`;
+    next.textContent = info.last
+      ? 'Итоги раунда'
+      : golf
+        ? `Следующий удар ${info.attempt + 1}/${info.maxAttempts}`
+        : `Следующая доставка ${info.index + 1}/${info.totalCount}`;
     (document.getElementById('landing') as HTMLElement).classList.remove('hidden');
     this.toast.classList.add('hidden');
   }
@@ -436,6 +458,9 @@ export class Ui {
   }
 
   private showRoundEnd(rows: DeliveryRow[], total: number): void {
+    const round = this.game.getRoundInfo();
+    const golf = round.mode === 'golf';
+    const attempts = round.index;
     const body = rows
       .map((r, i) => {
         const miss = r.valid && isFinite(r.missKm) ? formatKm(r.missKm) : '—';
@@ -449,13 +474,33 @@ export class Ui {
       })
       .join('');
 
+    const head = golf
+      ? '<tr><th>#</th><th>Получатель</th><th>Удары</th><th>Отклонение</th><th>Множитель</th><th>Баллы</th></tr>'
+      : '<tr><th>#</th><th>Получатель</th><th>По глобусу</th><th>Отклонение</th><th>Баллы</th></tr>';
+    const golfBody = golf
+      ? rows
+          .map((r, i) => {
+            const miss = r.valid && isFinite(r.missKm) ? formatKm(r.missKm) : '—';
+            const mult = golfMultiplier(attempts);
+            return `<tr>
+              <td>${i + 1}</td>
+              <td>${r.city.name}</td>
+              <td>${attempts}</td>
+              <td>${miss}</td>
+              <td>×${mult}</td>
+              <td class="accent">${r.score}</td>
+            </tr>`;
+          })
+          .join('')
+      : body;
+
     this.resultScreen.innerHTML = `
       <div class="result-card wide">
-        <h2>Раунд завершён</h2>
+        <h2>${golf ? 'Гольф окончен' : 'Раунд завершён'}</h2>
         <table class="cmp round">
-          <thead><tr><th>#</th><th>Получатель</th><th>По глобусу</th><th>Отклонение</th><th>Баллы</th></tr></thead>
-          <tbody>${body}</tbody>
-          <tfoot><tr><td colspan="4">Итого</td><td>${total}</td></tr></tfoot>
+          <thead>${head}</thead>
+          <tbody>${golfBody}</tbody>
+          <tfoot><tr><td colspan="${golf ? 5 : 4}">Итого</td><td>${total}</td></tr></tfoot>
         </table>
         <div class="result-actions">
           <button class="ghost" id="again">Ещё раунд</button>
@@ -468,7 +513,7 @@ export class Ui {
     document.getElementById('again')!.addEventListener('click', () => {
       this.resultScreen.classList.add('hidden');
       const base = this.game.getOrigin();
-      if (base) void this.game.startRound(base, this.parcelCount).then(() => this.syncInputs(this.game.getParams()));
+      if (base) void this.game.startRound(base, this.gameMode).then(() => this.syncInputs(this.game.getParams()));
     });
     document.getElementById('newbase')!.addEventListener('click', () => {
       this.resultScreen.classList.add('hidden');

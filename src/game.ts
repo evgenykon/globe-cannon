@@ -50,6 +50,11 @@ function shuffle<T>(items: T[]): T[] {
 }
 
 export interface LandingInfo {
+  mode: GameMode;
+  attempt: number;
+  maxAttempts: number;
+  multiplier: number;
+  hit: boolean;
   name: string;
   country: string;
   missKm: number;
@@ -79,6 +84,26 @@ export interface Burst {
   lift: number;
   alphaMax: number;
   up: THREE.Vector3;
+}
+
+export type GameMode = 'scatter' | 'golf';
+
+/** сколько посылок в «Разбрасывании» */
+export const SCATTER_PARCELS = 5;
+/** предельное число ударов в «Гольфе» */
+export const GOLF_MAX_SHOTS = 10;
+/** попадание в гольфе, км */
+export const GOLF_HIT_KM = 50;
+
+/** множитель очков за номер удара: чем раньше попал, тем больше */
+export function golfMultiplier(attempt: number): number {
+  if (attempt <= 1) return 3;
+  if (attempt === 2) return 2.5;
+  if (attempt === 3) return 2;
+  if (attempt === 4) return 1.6;
+  if (attempt === 5) return 1.3;
+  if (attempt <= 7) return 1.1;
+  return 1;
 }
 
 export type Phase = 'loading' | 'setup' | 'aim' | 'flight' | 'delivery' | 'result';
@@ -201,6 +226,8 @@ export class Game {
   onError?: (msg: string) => void;
 
   // состояние раунда
+  mode: GameMode = 'scatter';
+  private golfAttempt = 0;
   private deliveryTargets: City[] = [];
   private deliveryIndex = 0;
   private rows: DeliveryRow[] = [];
@@ -240,6 +267,33 @@ export class Game {
         this.controls.update();
       }
     }, true);
+
+    // --- вращение в наводке своим обработчиком: OrbitControls с наклонным «верхом»
+    //     в южном полушарии перепутывает оси, и камера «не крутится» по горизонтали
+    let aimDrag: { x: number; y: number; id: number } | null = null;
+    cv.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || !this.controls.enabled) return;
+      if (this.phase !== 'aim' && this.phase !== 'setup') return;
+      aimDrag = { x: e.clientX, y: e.clientY, id: e.pointerId };
+      this.controls.enableRotate = false;
+    }, true);
+    cv.addEventListener('pointermove', (e) => {
+      if (!aimDrag || e.pointerId !== aimDrag.id) return;
+      const dx = e.clientX - aimDrag.x;
+      const dy = e.clientY - aimDrag.y;
+      aimDrag.x = e.clientX;
+      aimDrag.y = e.clientY;
+      this.orbitAimBy(dx, dy);
+      e.stopPropagation();
+    }, true);
+    const endAimDrag = (): void => {
+      if (!aimDrag) return;
+      aimDrag = null;
+      this.controls.enableRotate = true;
+    };
+    cv.addEventListener('pointerup', endAimDrag, true);
+    cv.addEventListener('pointercancel', endAimDrag, true);
+
     this.controls.addEventListener('start', () => {
       this.userOrbitUntil = Number.POSITIVE_INFINITY;
     });
@@ -1338,8 +1392,9 @@ export class Game {
     const h = this.renderer.domElement.clientHeight || 600;
     const cosLat = Math.max(0.15, Math.cos((lat * Math.PI) / 180));
     const raw = Math.log2((0.0395 * cosLat * h) / Math.max(camDist, 0.002));
-    // потолок детализации ниже прежнего (13): при сильном зуме грузилось слишком много
-    return THREE.MathUtils.clamp(Math.round(raw), 4, 11);
+    // патч карты в 3 раза шире по радиусу при том же размере канваса:
+    // зум ниже на log2(3) ≈ 1.58 — «среднее качество» на большую площадь
+    return THREE.MathUtils.clamp(Math.round(raw - 1.58), 4, 11);
   }
 
   /** Подобрать уровень детализации под масштаб (LOD) */
@@ -1424,11 +1479,24 @@ export class Game {
 
   // ---------- раунд доставок ----------
 
-  /** Старт раунда: база + N разных городов-получателей */
-  async startRound(base: City, count: number): Promise<void> {
+  /** Старт раунда: «разбрасывание» (5 городов) или «гольф» (одна цель, удары с места падения) */
+  async startRound(base: City, mode: GameMode): Promise<void> {
+    this.mode = mode;
     this.rows = [];
     this.deliveryIndex = 0;
-    this.deliveryTargets = shuffle(CITIES.filter((c) => c.name !== base.name)).slice(0, count);
+    this.golfAttempt = 0;
+    const pool = shuffle(CITIES.filter((c) => c.name !== base.name));
+    if (mode === 'golf') {
+      this.deliveryTargets = [pool[0]];
+      await this.setLocation(base, this.deliveryTargets[0]);
+      this.onMessage?.(
+        `Гольф: цель ${this.deliveryTargets[0].name} (${this.deliveryTargets[0].country}) · ${formatCoord(this.deliveryTargets[0].lat, this.deliveryTargets[0].lon)}`,
+        1,
+        GOLF_MAX_SHOTS
+      );
+      return;
+    }
+    this.deliveryTargets = pool.slice(0, SCATTER_PARCELS);
     await this.setLocation(base, this.deliveryTargets[0]);
     this.onMessage?.(`Следующая посылка: ${this.deliveryTargets[0].name} (${this.deliveryTargets[0].country}) · ${formatCoord(this.deliveryTargets[0].lat, this.deliveryTargets[0].lon)}`, 1, this.deliveryTargets.length);
   }
@@ -1474,10 +1542,11 @@ export class Game {
 
   getRoundInfo() {
     return {
-      index: this.deliveryIndex,
-      total: this.deliveryTargets.length,
+      index: this.mode === 'golf' ? this.golfAttempt : this.deliveryIndex,
+      total: this.mode === 'golf' ? GOLF_MAX_SHOTS : this.deliveryTargets.length,
       rows: this.rows,
       score: this.totalScore(),
+      mode: this.mode,
     };
   }
 
@@ -1494,13 +1563,51 @@ export class Game {
     return this.params;
   }
 
-  /** Кнопка «Следующая доставка» в модалке результата */
+  /** Кнопка в модалке результата: следующая посылка (разбрасывание) или следующий удар (гольф) */
   nextFromModal(): void {
+    if (this.mode === 'golf') {
+      if (this.rows.length > 0) {
+        this.finishRound();
+        return;
+      }
+      void this.golfNextShot();
+      return;
+    }
     if (this.rows.length >= this.deliveryTargets.length) {
       this.finishRound();
       return;
     }
     this.nextDelivery();
+  }
+
+  /** Гольф: новая точка старта — место падения прошлой посылки */
+  private async golfNextShot(): Promise<void> {
+    const ll = this.result?.flight.impactLatLon;
+    if (!ll || !this.target) return;
+    const spot: City = {
+      name: `Точка ${this.golfAttempt + 1}`,
+      country: 'место падения',
+      lat: ll.lat,
+      lon: ll.lon,
+    };
+    this.hideResultVisuals();
+    this.missLine.visible = false;
+    this.missLabel.sprite.visible = false;
+    this.deliveryFocus = null;
+    await this.setLocation(spot, this.target);
+    this.params.azDeg = 0;
+    this.updateCannonOrientation();
+    if (this.origin) this.camera.up.copy(localFrame(this.origin.lat, this.origin.lon).up);
+    const pose = this.aimCameraPose();
+    this.controls.target.copy(pose.target);
+    this.camera.position.copy(pose.pos);
+    this.controls.update();
+    this.setPhase('aim');
+    this.onMessage?.(
+      `Удар ${this.golfAttempt + 1}/${GOLF_MAX_SHOTS} · цель ${this.target.name} (${this.target.country})`,
+      this.golfAttempt + 1,
+      GOLF_MAX_SHOTS
+    );
   }
 
   /** Завершить раунд досрочно и показать таблицу */
@@ -1657,33 +1764,50 @@ export class Game {
       { lat: this.target.lat, lon: this.target.lon }
     );
     const score = this.result.valid ? scoreForMiss(this.result.missKm) : 0;
-    const row: DeliveryRow = {
-      city: this.target,
-      distanceKm: dist,
-      missKm: this.result.missKm,
-      score,
-      valid: this.result.valid,
-    };
-    this.rows.push(row);
+    const isGolf = this.mode === 'golf';
+    if (isGolf) this.golfAttempt++;
+    const attempt = isGolf ? this.golfAttempt : this.rows.length + 1;
+    const hit = isGolf && this.result.missKm <= GOLF_HIT_KM;
+    const finished = isGolf
+      ? hit || this.golfAttempt >= GOLF_MAX_SHOTS
+      : this.rows.length + 1 >= this.deliveryTargets.length;
+    const mult = isGolf ? golfMultiplier(attempt) : 1;
+    const finalScore = isGolf && finished ? Math.round(score * mult) : score;
+
+    if (!isGolf || finished) {
+      const row: DeliveryRow = {
+        city: this.target,
+        distanceKm: dist,
+        missKm: this.result.missKm,
+        score: finalScore,
+        valid: this.result.valid,
+      };
+      this.rows.push(row);
+    }
     if (this.result.flight.impact) {
       this.showMissArc(this.result.flight.impact, latLonToVec3(this.target.lat, this.target.lon, 1), this.result.missKm);
       if (this.flightCamMode !== 'side') this.deliveryFocus = null;
     }
-    this.onDelivery?.(row, ideal);
+    this.onDelivery?.(this.rows[this.rows.length - 1] ?? { city: this.target, distanceKm: dist, missKm: this.result.missKm, score, valid: this.result.valid }, ideal);
 
     // камера остаётся на кадре промаха, игрока ждёт модалка с итогом
     this.setPhase('delivery');
     this.pendingAdvance = null;
     this.onLanding?.({
+      mode: this.mode,
+      attempt,
+      maxAttempts: isGolf ? GOLF_MAX_SHOTS : this.deliveryTargets.length,
+      multiplier: mult,
+      hit,
       name: this.target.name,
       country: this.target.country,
       missKm: this.result.missKm,
       valid: this.result.valid,
-      score,
+      score: finalScore,
       total: this.totalScore(),
-      index: this.rows.length,
-      totalCount: this.deliveryTargets.length,
-      last: this.rows.length >= this.deliveryTargets.length,
+      index: isGolf ? attempt : this.rows.length,
+      totalCount: isGolf ? GOLF_MAX_SHOTS : this.deliveryTargets.length,
+      last: finished,
       ideal: { speed: ideal.params.speed, elevDeg: ideal.params.elevDeg, azDeg: ideal.params.azDeg },
       mine: { speed: this.params.speed, elevDeg: this.params.elevDeg, azDeg: this.params.azDeg },
     });
@@ -1958,6 +2082,31 @@ export class Game {
   }
 
   /** Поза камеры наводки: южнее базы, 45° над горизонтом, взгляд на север */
+  /** Вращение камеры наводки вокруг точки старта: dx — азимут, dy — угол над горизонтом */
+  private orbitAimBy(dx: number, dy: number): void {
+    if (!this.origin) return;
+    const { up, east, north } = localFrame(this.origin.lat, this.origin.lon);
+    const off = this.camera.position.clone().sub(this.controls.target);
+    const dist = off.length();
+    if (dist < 1e-4) return;
+    const dir = off.normalize();
+    let el = Math.asin(THREE.MathUtils.clamp(dir.dot(up), -1, 1));
+    let az = Math.atan2(dir.dot(east), dir.dot(north));
+    const k = 0.0042;
+    az -= dx * k;
+    el = THREE.MathUtils.clamp(el - dy * k, THREE.MathUtils.degToRad(12), THREE.MathUtils.degToRad(82));
+    const fixed = north
+      .clone()
+      .multiplyScalar(Math.cos(az))
+      .addScaledVector(east, Math.sin(az))
+      .multiplyScalar(Math.cos(el))
+      .addScaledVector(up, Math.sin(el));
+    this.camera.position.copy(this.controls.target).addScaledVector(fixed, dist);
+    this.camera.up.copy(up);
+    this.camera.lookAt(this.controls.target);
+    this.camera.updateMatrixWorld();
+  }
+
   /** В наводке держим камеру в пределах углов над местным горизонтом —
    *  иначе в южном полушарии вращение упирается в грунт и «залипает» */
   private clampAimCamera(): void {
