@@ -63,10 +63,9 @@ export class Ui {
           <label>Направление</label>
           <div class="val"><input type="range" id="az" min="-180" max="180" step="0.05"><input type="number" id="az-n" min="-180" max="180" step="0.05"><span class="unit">°</span></div>
         </div>
-        <button id="fire" class="fire">ОТПРАВИТЬ ПОСЫЛКУ</button>
+        <button id="fire" class="fire">ВЫСЛАТЬ</button>
         <div class="mini-row">
           <button id="to-base" class="mini">⟲ К старту</button>
-          <button id="finish" class="mini">▸ Итоги</button>
         </div>
         <div class="hint">Колесо — зум, ЛКМ — вращение. Больше двух экваторов (${formatKm(MAX_PATH_KM)}) — не засчитывается.</div>
       </div>
@@ -261,7 +260,6 @@ export class Ui {
 
     this.fireBtn.addEventListener('click', () => this.game.fire());
     document.getElementById('to-base')!.addEventListener('click', () => this.game.focusBase());
-    document.getElementById('finish')!.addEventListener('click', () => this.game.finishRound());
     this.camsEl = document.getElementById('cams')!;
     this.camsEl.querySelectorAll('button').forEach((btn) => {
       btn.addEventListener('click', () => {
