@@ -133,18 +133,18 @@ input[type='number'] {
   width: 100%;
   margin-top: 6px;
   padding: 12px;
-  border: none;
+  border: 1px solid rgba(244, 196, 122, 0.7);
   border-radius: 8px;
-  background: linear-gradient(135deg, #4fe0ff, #2f8dff);
-  color: #02131c;
+  background: transparent;
+  color: #f4c47a;
   font-size: 14px;
   font-weight: 600;
   letter-spacing: 1.2px;
   cursor: pointer;
-  box-shadow: 0 6px 26px rgba(63, 216, 255, 0.32);
+  box-shadow: none;
   transition: transform 0.12s ease, filter 0.12s ease;
 }
-.fire:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.08); }
+.fire:hover:not(:disabled) { transform: translateY(-1px); background: rgba(244, 196, 122, 0.12); }
 .fire:disabled { opacity: 0.45; cursor: default; }
 .fire .fire-ico { margin-right: 8px; font-size: 15px; vertical-align: -1px; }
 .hint { margin-top: 9px; font-size: 10px; color: #6d8298; line-height: 1.45; }
@@ -257,9 +257,11 @@ select option:checked {
   border: 1px solid transparent;
 }
 .primary {
-  background: linear-gradient(135deg, #3fd8ff, #2f8dff);
-  color: #02131c;
-  box-shadow: 0 6px 24px rgba(63, 216, 255, 0.28);
+  background: transparent;
+  border-color: rgba(244, 196, 122, 0.7);
+  color: #f4c47a;
+  box-shadow: none;
+  font-weight: 600;
 }
 .ghost {
   background: rgba(255, 255, 255, 0.06);
@@ -267,6 +269,7 @@ select option:checked {
   color: var(--fg);
 }
 .primary:hover, .ghost:hover { filter: brightness(1.12); }
+.primary:hover { background: rgba(244, 196, 122, 0.12); }
 
 /* ---------- результат ---------- */
 .result {

@@ -1338,7 +1338,8 @@ export class Game {
     const h = this.renderer.domElement.clientHeight || 600;
     const cosLat = Math.max(0.15, Math.cos((lat * Math.PI) / 180));
     const raw = Math.log2((0.0395 * cosLat * h) / Math.max(camDist, 0.002));
-    return THREE.MathUtils.clamp(Math.round(raw), 4, 13);
+    // потолок детализации ниже прежнего (13): при сильном зуме грузилось слишком много
+    return THREE.MathUtils.clamp(Math.round(raw), 4, 11);
   }
 
   /** Подобрать уровень детализации под масштаб (LOD) */
@@ -1884,6 +1885,7 @@ export class Game {
         }
       } else {
         this.controls.update();
+        this.clampAimCamera();
       }
     }
 
@@ -1956,6 +1958,30 @@ export class Game {
   }
 
   /** Поза камеры наводки: южнее базы, 45° над горизонтом, взгляд на север */
+  /** В наводке держим камеру в пределах углов над местным горизонтом —
+   *  иначе в южном полушарии вращение упирается в грунт и «залипает» */
+  private clampAimCamera(): void {
+    if (!this.origin || (this.phase !== 'aim' && this.phase !== 'setup')) return;
+    const { up, east, north } = localFrame(this.origin.lat, this.origin.lon);
+    const off = this.camera.position.clone().sub(this.controls.target);
+    const dist = off.length();
+    if (dist < 1e-4) return;
+    const dir = off.normalize();
+    const el = Math.asin(THREE.MathUtils.clamp(dir.dot(up), -1, 1));
+    const minEl = THREE.MathUtils.degToRad(12);
+    const maxEl = THREE.MathUtils.degToRad(82);
+    const elClamped = THREE.MathUtils.clamp(el, minEl, maxEl);
+    if (Math.abs(elClamped - el) < 1e-4) return;
+    const az = Math.atan2(dir.dot(east), dir.dot(north));
+    const fixed = north
+      .clone()
+      .multiplyScalar(Math.cos(az))
+      .addScaledVector(east, Math.sin(az))
+      .multiplyScalar(Math.cos(elClamped))
+      .addScaledVector(up, Math.sin(elClamped));
+    this.camera.position.copy(this.controls.target).addScaledVector(fixed, dist);
+  }
+
   /** Точка поверхности шара под экранными координатами (для захвата и зума к курсору) */
   private pickSurface(clientX: number, clientY: number): THREE.Vector3 | null {
     if (!this.globeMesh) return null;
