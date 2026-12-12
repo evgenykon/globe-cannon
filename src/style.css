@@ -532,16 +532,15 @@ table.cmp tfoot td {
 .landing {
   position: absolute;
   inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(4, 10, 16, 0.55);
-  backdrop-filter: blur(3px);
   z-index: 40;
+  pointer-events: none;
 }
 .land-card {
-  width: 380px;
-  padding: 22px 24px 20px;
+  position: absolute;
+  top: 52px;
+  right: 22px;
+  width: 340px;
+  padding: 18px 20px 16px;
   border-radius: 14px;
   background: var(--panel);
   border: 1px solid var(--panel-brd);
