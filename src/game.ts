@@ -680,6 +680,102 @@ export class Game {
     }
   }
 
+  /** Рисунок компаса для декали на поверхности */
+  private makeCompassTexture(): THREE.CanvasTexture {
+    const S = 512; // логическая сетка рисования
+    const cv = document.createElement('canvas');
+    cv.width = S * 2; // 1024 px — высокое качество
+    cv.height = S * 2;
+    const g = cv.getContext('2d')!;
+    g.scale(2, 2);
+    const cx = S / 2;
+    const cy = S / 2;
+    const TAU = Math.PI * 2;
+
+    // фон-подложка: едва заметный тёмный диск, чтобы картинка читалась на любом снимке
+    const bg = g.createRadialGradient(cx, cy, 20, cx, cy, 250);
+    bg.addColorStop(0, 'rgba(8,18,28,0.55)');
+    bg.addColorStop(0.75, 'rgba(8,18,28,0.35)');
+    bg.addColorStop(1, 'rgba(8,18,28,0)');
+    g.fillStyle = bg;
+    g.beginPath();
+    g.arc(cx, cy, 250, 0, TAU);
+    g.fill();
+
+    // внешнее кольцо
+    g.strokeStyle = 'rgba(140,215,255,0.55)';
+    g.lineWidth = 7;
+    g.beginPath();
+    g.arc(cx, cy, 236, 0, TAU);
+    g.stroke();
+    g.strokeStyle = 'rgba(140,215,255,0.22)';
+    g.lineWidth = 3;
+    g.beginPath();
+    g.arc(cx, cy, 200, 0, TAU);
+    g.stroke();
+
+    // риски: каждые 5°, длиннее на 30°, самые длинные на 90°
+    for (let i = 0; i < 72; i++) {
+      const a = (i / 72) * TAU - Math.PI / 2;
+      const isCardinal = i % 18 === 0;
+      const isMajor = i % 6 === 0;
+      const r0 = isCardinal ? 152 : isMajor ? 172 : 184;
+      g.strokeStyle = isCardinal ? 'rgba(240,248,255,0.95)' : isMajor ? 'rgba(175,220,250,0.65)' : 'rgba(150,200,235,0.4)';
+      g.lineWidth = isCardinal ? 8 : isMajor ? 5 : 3;
+      g.beginPath();
+      g.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+      g.lineTo(cx + Math.cos(a) * 200, cy + Math.sin(a) * 200);
+      g.stroke();
+    }
+
+    // буквы сторон света (север — акцентный)
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = 'bold 58px "Segoe UI", Arial, sans-serif';
+    const letters: [string, number, string][] = [
+      ['С', -Math.PI / 2, '#ff7b86'],
+      ['В', 0, 'rgba(226,240,255,0.92)'],
+      ['Ю', Math.PI / 2, 'rgba(226,240,255,0.92)'],
+      ['З', Math.PI, 'rgba(226,240,255,0.92)'],
+    ];
+    for (const [t, a, col] of letters) {
+      g.fillStyle = col;
+      g.fillText(t, cx + Math.cos(a) * 150, cy + Math.sin(a) * 150);
+    }
+
+    // роза: красная половина на север, светлая на юг
+    const tip = 128;
+    const half = 24;
+    g.fillStyle = '#ff5c66';
+    g.beginPath();
+    g.moveTo(cx, cy - tip);
+    g.lineTo(cx - half, cy);
+    g.lineTo(cx + half, cy);
+    g.closePath();
+    g.fill();
+    g.fillStyle = 'rgba(228,240,252,0.88)';
+    g.beginPath();
+    g.moveTo(cx, cy + tip);
+    g.lineTo(cx - half, cy);
+    g.lineTo(cx + half, cy);
+    g.closePath();
+    g.fill();
+    g.fillStyle = 'rgba(12,22,34,0.92)';
+    g.beginPath();
+    g.arc(cx, cy, 13, 0, TAU);
+    g.fill();
+    g.strokeStyle = 'rgba(170,225,255,0.8)';
+    g.lineWidth = 3;
+    g.beginPath();
+    g.arc(cx, cy, 13, 0, TAU);
+    g.stroke();
+
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return tex;
+  }
+
   private makeLine(color: number, opacity: number): THREE.Line {
     const geo = new THREE.BufferGeometry();
     const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color, transparent: true, opacity }));
@@ -824,23 +920,19 @@ export class Game {
   private buildGauges(): void {
     this.cannonGroup.add(this.gauges);
 
-    // компас: стрелка на север (локальная +Z) и «N», лежит на земле без кружка
-    const compass = new THREE.Group();
-    compass.position.set(0.0074, 0.00012, -0.0068);
-
-    const needle = new THREE.Mesh(new THREE.ConeGeometry(0.00042, 0.0017, 4), new THREE.MeshBasicMaterial({ color: 0xff5c66 }));
-    needle.rotation.x = -Math.PI / 2;
-    needle.position.set(0, 0.00035, -0.00085);
-    compass.add(needle);
-
-    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.00038, 0.0013, 4), new THREE.MeshBasicMaterial({ color: 0xdde8f5 }));
-    tail.rotation.x = Math.PI / 2;
-    tail.position.set(0, 0.00035, 0.0007);
-    compass.add(tail);
-
-    const north = this.makeTextSprite('N', 0.0017, '#ffd9dd');
-    north.sprite.position.set(0, 0.0011, -0.0034);
-    compass.add(north.sprite);
+    // компас: картинка-декаль, лежащая на грунте у базы
+    const compass = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.0125, 0.0125),
+      new THREE.MeshBasicMaterial({
+        map: this.makeCompassTexture(),
+        transparent: true,
+        depthWrite: false,
+        opacity: 0.95,
+      })
+    );
+    compass.rotation.x = -Math.PI / 2; // плоскость на грунт, «верх» текстуры смотрит на север
+    compass.position.set(0.0066, 0.00022, -0.0062);
+    compass.renderOrder = 20; // выше патча карты (10), ниже подписей (60)
     this.gauges.add(compass);
 
     // дуга угла наклона в плоскости пуска + линия горизонта
@@ -1433,9 +1525,14 @@ export class Game {
       if (this.flightT >= this.flightEndT) this.finishFlight();
     } else {
       if (this.phase === 'delivery' || this.focusingBase) {
-        this.returnCameraToBase(dt);
-        if (this.focusingBase && this.camera.position.distanceTo(this.aimCameraPose().pos) < 0.002) {
-          this.focusingBase = false;
+        // на паузе игрок может вращать камеру сам — тогда не перехватываем управление
+        if (performance.now() < this.userOrbitUntil) {
+          this.controls.update();
+        } else {
+          this.returnCameraToBase(dt);
+          if (this.focusingBase && this.camera.position.distanceTo(this.aimCameraPose().pos) < 0.002) {
+            this.focusingBase = false;
+          }
         }
       } else {
         this.controls.update();
@@ -1590,7 +1687,7 @@ export class Game {
 
   private setPhase(phase: Phase): void {
     this.phase = phase;
-    this.controls.enabled = phase === 'aim' || phase === 'setup' || phase === 'flight';
+    this.controls.enabled = phase === 'aim' || phase === 'setup' || phase === 'flight' || phase === 'delivery';
     this.onPhase?.(phase);
   }
 
