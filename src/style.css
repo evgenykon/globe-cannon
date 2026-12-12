@@ -476,3 +476,42 @@ table.cmp tfoot td {
   background: linear-gradient(180deg, #4fe0ff, #2f8dff);
   border-color: rgba(79, 224, 255, 0.7);
 }
+
+.fpv {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 130px;
+  pointer-events: none;
+}
+.fpv-box {
+  position: absolute;
+  left: 50%;
+  bottom: -26px;
+  transform: translateX(-50%);
+  width: 540px;
+  height: 150px;
+  background: linear-gradient(180deg, #c79a63 0%, #b0834f 55%, #8f6a3e 100%);
+  clip-path: polygon(10% 0, 90% 0, 100% 100%, 0 100%);
+  filter: drop-shadow(0 -8px 16px rgba(0, 0, 0, 0.5));
+}
+.fpv-box::before {
+  content: '';
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  top: 40%;
+  height: 24px;
+  background: rgba(244, 241, 233, 0.6);
+}
+.fpv-box::after {
+  content: 'ПОЧТА · ЭКСПРЕСС';
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%) rotate(-2deg);
+  font: 700 13px "Segoe UI", Arial, sans-serif;
+  color: rgba(170, 40, 50, 0.85);
+  border: 2px solid rgba(170, 40, 50, 0.6);
+  padding: 2px 8px;
+  letter-spacing: 1px;
+}

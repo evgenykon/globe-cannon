@@ -79,6 +79,8 @@ export class Ui {
         <button data-cam="finish" title="Вид с точки финиша">🎯</button>
       </div>
 
+      <div class="fpv hidden" id="fpv"><div class="fpv-box"></div></div>
+
       <div class="zoom-hud" id="zoom-hud"><span>зум</span><b id="zoom-val">—</b></div>
 
       <div class="flight hidden" id="flight">
@@ -163,6 +165,10 @@ export class Ui {
     game.onRegionProgress = (p) => this.showProgress(`Регион ${p.loaded}/${p.total} тайлов`, p.loaded / p.total);
     game.onFlight = (hud) => this.renderFlight(hud);
     game.onZoom = (spanKm) => { this.zoomVal.textContent = formatKm(spanKm); };
+    game.onCamMode = (mode) => {
+      (document.getElementById('fpv') as HTMLElement).classList.toggle('hidden', mode !== 'parcel');
+      this.camsEl.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.getAttribute('data-cam') === mode));
+    };
     game.onMessage = (text, index, total) => this.showBanner(text, index, total);
     game.onDelivery = (row, ideal) => this.showToast(row, ideal);
     game.onRoundEnd = (rows, total) => this.showRoundEnd(rows, total);
@@ -274,6 +280,7 @@ export class Ui {
     this.infoBox.classList.toggle('hidden', phase === 'setup' || phase === 'loading' || phase === 'result');
     this.flightBox.classList.toggle('hidden', phase !== 'flight');
     this.camsEl.classList.toggle('hidden', phase !== 'flight');
+    if (phase !== 'flight') (document.getElementById('fpv') as HTMLElement)?.classList.add('hidden');
     if (phase === 'flight') {
       this.camsEl.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.getAttribute('data-cam') === 'side'));
     }

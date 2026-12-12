@@ -110,6 +110,10 @@ export class Game {
   private bursts: Burst[] = [];
   private rangeRing!: THREE.Line;
   private rangeLabel!: { sprite: THREE.Sprite; set: (t: string) => void };
+  /** рентген-копия маркера цели (видна сквозь шар) */
+  private targetGhost: THREE.Group | null = null;
+  private parcelTex!: THREE.CanvasTexture;
+  private projectileGlow!: THREE.Mesh;
   private globeMaterial: THREE.MeshPhongMaterial;
   private detailLevels = new Map<string, Map<number, DetailLevel>>();
   private detailBusy = new Set<string>();
@@ -172,6 +176,7 @@ export class Game {
   onRegionProgress?: (info: ProgressInfo) => void;
   onFlight?: (hud: FlightHud) => void;
   onZoom?: (spanKm: number) => void;
+  onCamMode?: (mode: 'side' | 'parcel' | 'launch' | 'finish') => void;
   onMessage?: (text: string, index: number, total: number) => void;
   onDelivery?: (row: DeliveryRow, ideal: ShotResult) => void;
   onRoundEnd?: (rows: DeliveryRow[], total: number) => void;
@@ -265,7 +270,8 @@ export class Game {
     this.idealLine.visible = false;
     this.scene.add(this.idealLine);
 
-    this.projectile = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.008, 0.008), new THREE.MeshBasicMaterial({ color: 0xd8a86a }));
+    this.parcelTex = this.makeParcelTexture();
+    this.projectile = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.008, 0.008), new THREE.MeshBasicMaterial({ map: this.parcelTex }));
     this.projectile.visible = false;
     const tape = new THREE.Mesh(new THREE.BoxGeometry(0.0086, 0.0016, 0.0086), new THREE.MeshBasicMaterial({ color: 0xe8e2d6 }));
     this.projectile.add(tape);
@@ -274,6 +280,7 @@ export class Game {
       new THREE.MeshBasicMaterial({ color: 0xff8844, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false })
     );
     this.projectile.add(glow);
+    this.projectileGlow = glow;
     this.scene.add(this.projectile);
 
     this.cannonGroup.visible = false;
@@ -700,6 +707,83 @@ export class Game {
     }
   }
 
+  /** Текстура посылки: картон, скотч, адресная наклейка, штамп и штрихкод */
+  private makeParcelTexture(): THREE.CanvasTexture {
+    const S = 512;
+    const cv = document.createElement('canvas');
+    cv.width = S;
+    cv.height = S;
+    const g = cv.getContext('2d')!;
+
+    // картон
+    g.fillStyle = '#c1955f';
+    g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 2600; i++) {
+      const x = Math.random() * S;
+      const y = Math.random() * S;
+      g.fillStyle = Math.random() > 0.5 ? 'rgba(255,235,200,0.10)' : 'rgba(90,60,30,0.10)';
+      g.fillRect(x, y, 2 + Math.random() * 3, 1 + Math.random() * 2);
+    }
+
+    // скотч поперёк
+    g.fillStyle = 'rgba(238,235,228,0.55)';
+    g.fillRect(0, S * 0.42, S, 62);
+    g.fillStyle = 'rgba(255,255,255,0.22)';
+    g.fillRect(0, S * 0.42 + 6, S, 8);
+
+    // адресная наклейка
+    g.fillStyle = '#f6f2e8';
+    g.fillRect(54, S * 0.55, 268, 168);
+    g.strokeStyle = 'rgba(60,40,20,0.35)';
+    g.lineWidth = 3;
+    g.strokeRect(54, S * 0.55, 268, 168);
+    g.fillStyle = '#3a2a18';
+    g.font = 'bold 26px "Segoe UI", Arial, sans-serif';
+    g.fillText('КУДА:', 70, S * 0.55 + 40);
+    g.font = 'bold 34px "Segoe UI", Arial, sans-serif';
+    g.fillText('ГЛОБАЛЬНАЯ', 70, S * 0.55 + 88);
+    g.fillText('ДОСТАВКА', 70, S * 0.55 + 126);
+    g.font = '600 20px "Segoe UI", Arial, sans-serif';
+    g.fillStyle = '#6a4a26';
+    g.fillText('ХРУПКОЕ · СТЕКЛО', 70, S * 0.55 + 154);
+
+    // штрихкод
+    g.fillStyle = '#1a1208';
+    for (let i = 0; i < 44; i++) {
+      const w = 2 + (i % 3);
+      g.fillRect(56 + i * 5, S * 0.55 + 166, w, 0);
+    }
+
+    // штамп
+    g.save();
+    g.translate(400, 150);
+    g.rotate(-0.18);
+    g.strokeStyle = 'rgba(170,40,50,0.85)';
+    g.lineWidth = 5;
+    g.strokeRect(-78, -54, 156, 108);
+    g.fillStyle = 'rgba(170,40,50,0.9)';
+    g.font = 'bold 30px "Segoe UI", Arial, sans-serif';
+    g.textAlign = 'center';
+    g.fillText('ПОЧТА', 0, -14);
+    g.font = 'bold 22px "Segoe UI", Arial, sans-serif';
+    g.fillText('ЭКСПРЕСС', 0, 18);
+    g.font = '600 16px "Segoe UI", Arial, sans-serif';
+    g.fillText('★ 24 ★', 0, 42);
+    g.restore();
+
+    // пара мелких наклеек-треугольников
+    g.fillStyle = '#2f8dff';
+    g.beginPath();
+    g.moveTo(330, 400); g.lineTo(396, 400); g.lineTo(330, 452); g.closePath(); g.fill();
+    g.fillStyle = '#ffd54f';
+    g.fillRect(340, 460, 60, 30);
+
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return tex;
+  }
+
   /** Рисунок компаса для декали на поверхности */
   /** Окружность дальности для 1 км/с: R = v²·sin(2θ)/g */
   private updateRangeRing(): void {
@@ -842,7 +926,6 @@ export class Game {
     const steel = new THREE.MeshStandardMaterial({ color: 0x8d949d, metalness: 0.7, roughness: 0.45, emissive: 0x0d1014 });
     const dark = new THREE.MeshStandardMaterial({ color: 0x3a3f46, metalness: 0.55, roughness: 0.6, emissive: 0x0b0e12 });
     const accent = new THREE.MeshStandardMaterial({ color: 0x2f8dff, metalness: 0.3, roughness: 0.5, emissive: 0x0a2a4a });
-    const cardboard = new THREE.MeshStandardMaterial({ color: 0xb98a56, metalness: 0.05, roughness: 0.9, emissive: 0x120c06 });
 
     // основание и поворотный круг
     const base = new THREE.Mesh(new THREE.CylinderGeometry(0.0024, 0.0026, 0.0007, 28), dark);
@@ -901,7 +984,7 @@ export class Game {
     carriage.position.set(0, 0.00055, 0.0012);
     this.tiltPivot.add(carriage);
 
-    const parcel = new THREE.Mesh(new THREE.BoxGeometry(0.0011, 0.0011, 0.0011), cardboard);
+    const parcel = new THREE.Mesh(new THREE.BoxGeometry(0.0011, 0.0011, 0.0011), new THREE.MeshBasicMaterial({ map: this.parcelTex }));
     parcel.position.set(0, 0.00125, 0.0012);
     this.tiltPivot.add(parcel);
     const tape = new THREE.Mesh(new THREE.BoxGeometry(0.00116, 0.00016, 0.00116), new THREE.MeshBasicMaterial({ color: 0xe8e2d6 }));
@@ -1041,6 +1124,7 @@ export class Game {
       }
     }
     this.targetMarker.clear();
+    this.targetGhost = null;
     const { up, east, north } = localFrame(this.target!.lat, this.target!.lon);
     const pos = latLonToVec3(this.target!.lat, this.target!.lon, DISPLAY_R * 1.0005);
     this.targetMarker.position.copy(pos);
@@ -1069,19 +1153,20 @@ export class Game {
     ghost.renderOrder = 95;
     const gRing = new THREE.Mesh(
       new THREE.TorusGeometry(0.0125, 0.0009, 8, 40),
-      new THREE.MeshBasicMaterial({ color: 0xff4d5e, transparent: true, opacity: 0.32, depthTest: false })
+      new THREE.MeshBasicMaterial({ color: 0xff5566, transparent: true, opacity: 0.5, depthTest: false })
     );
     gRing.rotation.x = Math.PI / 2;
     gRing.renderOrder = 95;
     ghost.add(gRing);
     const gPin = new THREE.Mesh(
       new THREE.CylinderGeometry(0.0005, 0.0005, 0.02, 6),
-      new THREE.MeshBasicMaterial({ color: 0xff8a95, transparent: true, opacity: 0.35, depthTest: false })
+      new THREE.MeshBasicMaterial({ color: 0xff8a95, transparent: true, opacity: 0.5, depthTest: false })
     );
     gPin.position.y = 0.01;
     gPin.renderOrder = 95;
     ghost.add(gPin);
     this.targetMarker.add(ghost);
+    this.targetGhost = ghost;
 
     // подпись цели: город (страна), наклейка на поверхности
     const nameLabel = this.makeTextSprite(this.target!.name, 0.0055, '#ffd9dd', this.target!.country);
@@ -1333,6 +1418,7 @@ export class Game {
   setFlightCamMode(mode: 'side' | 'parcel' | 'launch' | 'finish'): void {
     this.flightCamMode = mode;
     this.userOrbitUntil = 0;
+    this.onCamMode?.(mode);
   }
 
   setTimeScale(scale: number): void {
@@ -1530,6 +1616,14 @@ export class Game {
     this.updateGridLabels();
     this.updateBursts(dt);
 
+    // метка «сквозь шар» держит постоянный экранный размер, иначе на обзоре это 2 пикселя
+    if (this.targetGhost) {
+      const d = this.camera.position.distanceTo(this.targetMarker.position);
+      const hPerPx = (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * d) / this.renderer.domElement.clientHeight;
+      const k = (22 * hPerPx) / 0.0125;
+      this.targetGhost.scale.setScalar(THREE.MathUtils.clamp(k, 1, 400));
+    }
+
     if (this.animating) {
       if (this.timeScale > 0) {
         this.flightT += dt * this.playRate * this.timeScale;
@@ -1539,7 +1633,13 @@ export class Game {
       this.projectile.position.copy(pos);
       // снаряд — маркер постоянного экранного размера, а не 38-километровый шар
       const camDist = this.camera.position.distanceTo(pos);
-      this.projectile.scale.setScalar(THREE.MathUtils.clamp(camDist, 0.05, 30));
+      this.projectile.visible = true;
+      // посылка уменьшается с расстоянием, но не мельче 10 px на экране
+      const pxPerUnit = this.renderer.domElement.clientHeight /
+        (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * Math.max(1e-4, camDist));
+      const realSize = 0.0006;
+      this.projectile.scale.setScalar(Math.max(realSize, 10 / pxPerUnit) / 0.008);
+      this.projectileGlow.visible = true;
       this.actualTrailGeom.setDrawRange(0, Math.max(2, idx + 1));
 
       const altKm = Math.max(0, pos.length() - DISPLAY_R) * R_EARTH;
@@ -1572,6 +1672,8 @@ export class Game {
       const r = pos.length();
       const up = pos.clone().normalize();
       this.camera.up.copy(up);
+      // перед приземлением принудительно боковой вид — иначе камера ныряет в грунт
+      if (this.flightCamMode === 'parcel' && altKm < 150) this.setFlightCamMode('side');
       const aheadIdx = Math.min(idx + 2, this.flightPoints.length - 1);
       const vel = this.flightPoints[aheadIdx].clone().sub(pos);
       if (vel.lengthSq() < 1e-12) vel.copy(up).cross(new THREE.Vector3(1, 0, 0));
@@ -1581,12 +1683,18 @@ export class Game {
       side.normalize();
 
       if (this.flightCamMode === 'parcel') {
-        // вид из самой посылки: чуть позади и выше, смотрим вперёд по ходу
-        const camPos = pos.clone().addScaledVector(vel, -0.0018).addScaledVector(up, 0.0011);
-        this.camera.position.lerp(camPos, 1 - Math.pow(0.002, dt));
-        this.controls.target.lerp(pos.clone().addScaledVector(vel, 0.004), 1 - Math.pow(0.002, dt));
-        this.camera.lookAt(this.controls.target);
+        // вид от первого лица: камера на посылке, всегда смотрит на точку цели
+        const camPos = pos.clone().addScaledVector(up, 0.0016);
+        if (camPos.length() < DISPLAY_R * 1.01) camPos.setLength(DISPLAY_R * 1.01);
+        const goal = this.target
+          ? latLonToVec3(this.target.lat, this.target.lon, DISPLAY_R * 1.0005)
+          : pos.clone().addScaledVector(vel, 0.05);
+        this.camera.position.copy(camPos);
+        this.controls.target.copy(goal);
+        this.camera.lookAt(goal);
         this.controls.update();
+        this.projectileGlow.visible = false;
+        this.projectile.visible = false;
       } else if (this.flightCamMode === 'launch' || this.flightCamMode === 'finish') {
         // неподвижная камера на старте или на финише, следит за посылкой
         const anchorCity = this.flightCamMode === 'launch' ? this.origin : this.target;
