@@ -128,6 +128,9 @@ export class Game {
   private targetGhost: THREE.Group | null = null;
   private parcelTex!: THREE.CanvasTexture;
   private projectileGlow!: THREE.Mesh;
+  /** метеорный шлейф за посылкой (для видов со старта и с финиша) */
+  private meteorTail!: THREE.Group;
+  private meteorSprites: THREE.Sprite[] = [];
   private globeMaterial: THREE.MeshPhongMaterial;
   private detailLevels = new Map<string, Map<number, DetailLevel>>();
   private detailBusy = new Set<string>();
@@ -297,6 +300,27 @@ export class Game {
     this.projectile.add(glow);
     this.projectileGlow = glow;
     this.scene.add(this.projectile);
+
+    {
+      const glowTex = this.makeGlowTexture();
+      this.meteorTail = new THREE.Group();
+      for (let i = 0; i < 26; i++) {
+        const sp = new THREE.Sprite(
+          new THREE.SpriteMaterial({
+            map: glowTex,
+            color: 0xffb059,
+            transparent: true,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          })
+        );
+        sp.renderOrder = 30;
+        this.meteorTail.add(sp);
+        this.meteorSprites.push(sp);
+      }
+      this.meteorTail.visible = false;
+      this.scene.add(this.meteorTail);
+    }
 
     this.cannonGroup.visible = false;
     this.scene.add(this.cannonGroup);
@@ -659,6 +683,56 @@ export class Game {
   }
 
   /** Числа сетки: держим рядом с линией в поле зрения и постоянного мелкого размера на экране */
+  /** Радиальное свечение для шлейфа и искр */
+  private makeGlowTexture(): THREE.CanvasTexture {
+    const S = 128;
+    const cv = document.createElement('canvas');
+    cv.width = S;
+    cv.height = S;
+    const g = cv.getContext('2d')!;
+    const grd = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+    grd.addColorStop(0, 'rgba(255,255,255,1)');
+    grd.addColorStop(0.25, 'rgba(255,236,200,0.85)');
+    grd.addColorStop(0.6, 'rgba(255,170,80,0.28)');
+    grd.addColorStop(1, 'rgba(255,140,60,0)');
+    g.fillStyle = grd;
+    g.fillRect(0, 0, S, S);
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  /** Метеорный шлейф: облачко свечения, тянущееся за посылкой по её траектории */
+  private updateMeteorTail(pos: THREE.Vector3, idx: number): void {
+    const n = this.meteorSprites.length;
+    const dist = this.camera.position.distanceTo(pos);
+    const worldPerPx = (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * dist) /
+      this.renderer.domElement.clientHeight;
+    const span = 150;
+    for (let i = 0; i < n; i++) {
+      const t = i / (n - 1);
+      const jf = idx - t * span;
+      let p: THREE.Vector3;
+      if (jf >= 1) {
+        const j0 = Math.floor(jf);
+        const f = jf - j0;
+        const a = this.flightPoints[Math.min(j0, this.flightPoints.length - 1)];
+        const b = this.flightPoints[Math.min(j0 + 1, this.flightPoints.length - 1)];
+        p = a.clone().lerp(b, f);
+      } else if (jf >= 0) {
+        p = pos.clone().lerp(this.flightPoints[0], jf);
+      } else {
+        p = this.flightPoints[0].clone();
+      }
+      const sp = this.meteorSprites[i];
+      sp.position.copy(p);
+      const px = 26 * Math.pow(1 - t, 1.5) + 5; // 26 → 5 px
+      sp.scale.setScalar(px * worldPerPx);
+      const m = sp.material as THREE.SpriteMaterial;
+      m.opacity = Math.pow(1 - t, 1.6) * 0.95;
+    }
+  }
+
   private updateGridLabels(): void {
     if (this.gridLabels.length === 0) return;
     const camDir = this.camera.position.clone().normalize();
@@ -1526,7 +1600,8 @@ export class Game {
     this.projectile.visible = false;
     if (this.result && this.result.flight.outcome === 'impact' && this.flightPoints.length > 1) {
       this.landingDust(this.flightPoints[this.flightPoints.length - 1]);
-      this.landHold = 1.2;
+      // в видах со старта/финиша камеру не перехватываем — пусть остаётся на месте
+      if (this.flightCamMode !== 'launch' && this.flightCamMode !== 'finish') this.landHold = 1.2;
     }
     if (!this.result || !this.target || !this.origin) return;
 
@@ -1590,6 +1665,7 @@ export class Game {
     this.rows.push(row);
     if (this.result.flight.impact) {
       this.showMissArc(this.result.flight.impact, latLonToVec3(this.target.lat, this.target.lon, 1), this.result.missKm);
+      if (this.flightCamMode === 'launch' || this.flightCamMode === 'finish') this.deliveryFocus = null;
     }
     this.onDelivery?.(row, ideal);
 
@@ -1715,6 +1791,13 @@ export class Game {
       const r = pos.length();
       const up = pos.clone().normalize();
       this.camera.up.copy(up);
+      // виды со старта и с финиша: линии траектории не рисуем, вместо них — метеорный шлейф
+      const farView = this.flightCamMode === 'launch' || this.flightCamMode === 'finish';
+      // линии траектории рисуем только в боковом виде: во всех остальных они мешают
+      this.actualTrail.visible = this.flightCamMode === 'side';
+      if (this.flightCamMode !== 'side') this.idealLine.visible = false;
+      this.meteorTail.visible = farView;
+      if (farView) this.updateMeteorTail(pos, idx);
       // перед приземлением принудительно боковой вид — иначе камера ныряет в грунт
       if (this.flightCamMode === 'parcel' && altKm < 150) this.setFlightCamMode('side');
       const aheadIdx = Math.min(idx + 2, this.flightPoints.length - 1);
