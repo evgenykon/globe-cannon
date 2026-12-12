@@ -591,3 +591,11 @@ table.cmp tfoot td {
   background: rgba(100, 240, 160, 0.1);
 }
 .land-advice.praise .adv-ideal { font-size: 14px; }
+
+.adv-hint {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(100, 240, 160, 0.25);
+  color: #9fe8c4;
+  font-size: 11.5px;
+}
