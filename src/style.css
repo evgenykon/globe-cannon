@@ -585,3 +585,9 @@ table.cmp tfoot td {
 .adv-tip { color: var(--muted); margin-top: 4px; }
 .adv-tip b { color: var(--fg); }
 #land-next { margin-top: 16px; }
+
+.land-advice.praise {
+  border-color: rgba(100, 240, 160, 0.45);
+  background: rgba(100, 240, 160, 0.1);
+}
+.land-advice.praise .adv-ideal { font-size: 14px; }

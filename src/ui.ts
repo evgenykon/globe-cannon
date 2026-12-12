@@ -362,20 +362,33 @@ export class Ui {
       <div class="land-row"><span>всего</span><b>${info.total}</b></div>
     `;
 
-    const dS = info.mine.speed - info.ideal.speed;
-    const dE = info.mine.elevDeg - info.ideal.elevDeg;
-    // азимут заворачиваем в −180…180, иначе получается «−192°»
-    const dA = (((info.mine.azDeg - info.ideal.azDeg + 540) % 360) + 360) % 360 - 180;
-    const sgn = (v: number, d = 2) => `${v > 0 ? '+' : ''}${v.toFixed(d)}`;
-    const worst = Math.abs(dS) / 1 > Math.abs(dE) / 1 && Math.abs(dS) / 1 > Math.abs(dA) / 1
-      ? 'скорость'
-      : Math.abs(dE) > Math.abs(dA) * 3 ? 'угол' : 'направление';
-    advice.innerHTML = `
-      <div class="adv-title">оптимальная траектория</div>
-      <div class="adv-ideal">${info.ideal.speed.toFixed(3)} км/с · ${info.ideal.elevDeg.toFixed(2)}° · ${info.ideal.azDeg.toFixed(2)}°</div>
-      <div class="adv-delta">разница: скорость ${sgn(dS)} · угол ${sgn(dE, 1)}° · направление ${sgn(dA, 1)}°</div>
-      <div class="adv-tip">больше всего расходится <b>${worst}</b> — правь в первую очередь.</div>
-    `;
+    if (info.score > 0) {
+      // есть баллы — вместо разбора траектории хвалим
+      const praise =
+        info.score >= 90 ? 'Ювелирно — посылка легла точно по адресу.'
+        : info.score >= 60 ? 'Отличный залп: попал в город.'
+        : info.score >= 30 ? 'Хорошо — попал рядом с адресом.'
+        : 'Доставлено в окрестности, но уже по делу.';
+      advice.className = 'land-advice praise';
+      advice.innerHTML = `<div class="adv-title">точный расчёт</div>
+        <div class="adv-ideal">${praise}</div>`;
+    } else {
+      const dS = info.mine.speed - info.ideal.speed;
+      const dE = info.mine.elevDeg - info.ideal.elevDeg;
+      // азимут заворачиваем в −180…180, иначе получается «−192°»
+      const dA = (((info.mine.azDeg - info.ideal.azDeg + 540) % 360) + 360) % 360 - 180;
+      const sgn = (v: number, d = 2) => `${v > 0 ? '+' : ''}${v.toFixed(d)}`;
+      const worst = Math.abs(dS) > Math.abs(dE) && Math.abs(dS) > Math.abs(dA)
+        ? 'скорость'
+        : Math.abs(dE) > Math.abs(dA) * 3 ? 'угол' : 'направление';
+      advice.className = 'land-advice';
+      advice.innerHTML = `
+        <div class="adv-title">оптимальная траектория</div>
+        <div class="adv-ideal">${info.ideal.speed.toFixed(3)} км/с · ${info.ideal.elevDeg.toFixed(2)}° · ${info.ideal.azDeg.toFixed(2)}°</div>
+        <div class="adv-delta">разница: скорость ${sgn(dS)} · угол ${sgn(dE, 1)}° · направление ${sgn(dA, 1)}°</div>
+        <div class="adv-tip">больше всего расходится <b>${worst}</b> — правь в первую очередь.</div>
+      `;
+    }
 
     next.textContent = info.last ? 'Итоги раунда' : `Следующая доставка ${info.index + 1}/${info.totalCount}`;
     (document.getElementById('landing') as HTMLElement).classList.remove('hidden');
