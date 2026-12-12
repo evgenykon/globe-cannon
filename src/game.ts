@@ -93,7 +93,7 @@ export const SCATTER_PARCELS = 5;
 /** предельное число ударов в «Гольфе» */
 export const GOLF_MAX_SHOTS = 10;
 /** попадание в гольфе, км */
-export const GOLF_HIT_KM = 50;
+export const GOLF_HIT_KM = 100;
 
 /** множитель очков за номер удара: чем раньше попал, тем больше */
 export function golfMultiplier(attempt: number): number {
@@ -1585,7 +1585,7 @@ export class Game {
     const ll = this.result?.flight.impactLatLon;
     if (!ll || !this.target) return;
     const spot: City = {
-      name: `Точка ${this.golfAttempt + 1}`,
+      name: `Точка ${this.golfAttempt}`,
       country: 'место падения',
       lat: ll.lat,
       lon: ll.lon,
