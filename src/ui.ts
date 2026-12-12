@@ -374,7 +374,8 @@ export class Ui {
         <div class="land-row"><span>отклонение</span><b>${info.valid && isFinite(info.missKm) ? formatKm(info.missKm) : 'потеряна'}</b></div>
         <div class="land-row"><span>удар</span><b>${info.attempt} / ${info.maxAttempts}</b></div>
         <div class="land-row"><span>множитель</span><b>×${info.multiplier}</b></div>
-        ${info.last ? `<div class="land-row"><span>баллы</span><b class="accent">+${info.score}</b></div>` : ''}
+        <div class="land-row"><span>баллы за удар</span><b class="accent">+${info.score}</b></div>
+        <div class="land-row"><span>всего</span><b>${info.total}</b></div>
       `
       : `
         <div class="land-row"><span>отклонение</span><b>${info.valid && isFinite(info.missKm) ? formatKm(info.missKm) : 'потеряна'}</b></div>
@@ -460,7 +461,6 @@ export class Ui {
   private showRoundEnd(rows: DeliveryRow[], total: number): void {
     const round = this.game.getRoundInfo();
     const golf = round.mode === 'golf';
-    const attempts = round.index;
     const body = rows
       .map((r, i) => {
         const miss = r.valid && isFinite(r.missKm) ? formatKm(r.missKm) : '—';
@@ -475,19 +475,17 @@ export class Ui {
       .join('');
 
     const head = golf
-      ? '<tr><th>#</th><th>Получатель</th><th>Удары</th><th>Отклонение</th><th>Множитель</th><th>Баллы</th></tr>'
+      ? '<tr><th>Удар</th><th>Цель</th><th>Отклонение</th><th>Множитель</th><th>Баллы</th></tr>'
       : '<tr><th>#</th><th>Получатель</th><th>По глобусу</th><th>Отклонение</th><th>Баллы</th></tr>';
     const golfBody = golf
       ? rows
           .map((r, i) => {
             const miss = r.valid && isFinite(r.missKm) ? formatKm(r.missKm) : '—';
-            const mult = golfMultiplier(attempts);
             return `<tr>
               <td>${i + 1}</td>
               <td>${r.city.name}</td>
-              <td>${attempts}</td>
               <td>${miss}</td>
-              <td>×${mult}</td>
+              <td>×${golfMultiplier(i + 1)}</td>
               <td class="accent">${r.score}</td>
             </tr>`;
           })
@@ -500,7 +498,7 @@ export class Ui {
         <table class="cmp round">
           <thead>${head}</thead>
           <tbody>${golfBody}</tbody>
-          <tfoot><tr><td colspan="${golf ? 5 : 4}">Итого</td><td>${total}</td></tr></tfoot>
+          <tfoot><tr><td colspan="${golf ? 4 : 4}">Итого</td><td>${total}</td></tr></tfoot>
         </table>
         <div class="result-actions">
           <button class="ghost" id="again">Ещё раунд</button>

@@ -228,6 +228,7 @@ export class Game {
   // состояние раунда
   mode: GameMode = 'scatter';
   private golfAttempt = 0;
+  private golfDone = false;
   private deliveryTargets: City[] = [];
   private deliveryIndex = 0;
   private rows: DeliveryRow[] = [];
@@ -1485,6 +1486,7 @@ export class Game {
     this.rows = [];
     this.deliveryIndex = 0;
     this.golfAttempt = 0;
+    this.golfDone = false;
     const pool = shuffle(CITIES.filter((c) => c.name !== base.name));
     if (mode === 'golf') {
       this.deliveryTargets = [pool[0]];
@@ -1566,7 +1568,7 @@ export class Game {
   /** Кнопка в модалке результата: следующая посылка (разбрасывание) или следующий удар (гольф) */
   nextFromModal(): void {
     if (this.mode === 'golf') {
-      if (this.rows.length > 0) {
+      if (this.golfDone) {
         this.finishRound();
         return;
       }
@@ -1771,19 +1773,18 @@ export class Game {
     const finished = isGolf
       ? hit || this.golfAttempt >= GOLF_MAX_SHOTS
       : this.rows.length + 1 >= this.deliveryTargets.length;
+    if (isGolf && finished) this.golfDone = true;
     const mult = isGolf ? golfMultiplier(attempt) : 1;
-    const finalScore = isGolf && finished ? Math.round(score * mult) : score;
+    // в гольфе баллы начисляются за каждый удар со своим множителем, итог — сумма
+    const finalScore = isGolf ? Math.round(score * mult) : score;
 
-    if (!isGolf || finished) {
-      const row: DeliveryRow = {
-        city: this.target,
-        distanceKm: dist,
-        missKm: this.result.missKm,
-        score: finalScore,
-        valid: this.result.valid,
-      };
-      this.rows.push(row);
-    }
+    this.rows.push({
+      city: this.target,
+      distanceKm: dist,
+      missKm: this.result.missKm,
+      score: finalScore,
+      valid: this.result.valid,
+    });
     if (this.result.flight.impact) {
       this.showMissArc(this.result.flight.impact, latLonToVec3(this.target.lat, this.target.lon, 1), this.result.missKm);
       if (this.flightCamMode !== 'side') this.deliveryFocus = null;
