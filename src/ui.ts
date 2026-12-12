@@ -98,7 +98,7 @@ export class Ui {
       <div class="start" id="start">
         <div class="start-card">
           <h1>ГЛОБАЛЬНАЯ ДОСТАВКА</h1>
-          <p class="sub">Выбери базу — оттуда уходят все посылки. Дальше приходят адреса по всему миру: наводи, задавай силу, угол и азимут, отправляй. В конце раунда — таблица промахов и сумма баллов.</p>
+          <p class="sub">Выбери базу — оттуда уходят все посылки. Дальше приходят адреса по всему миру: наводи, задавай силу, угол и азимут, отправляй. В конце раунда — таблица отклонений и сумма баллов.</p>
           <div class="field">
             <label for="base">База отправки</label>
             <select id="base"></select>
@@ -329,7 +329,7 @@ export class Ui {
         : '';
     this.toast.innerHTML = `
       <div class="t-city">${row.city.name}</div>
-      <div class="t-line">промах: <b>${missText}</b></div>
+      <div class="t-line">отклонение: <b>${missText}</b></div>
       <div class="t-score ${row.valid ? '' : 'bad'}">${row.valid ? `+${row.score}` : '0'} баллов</div>
       <div class="t-ideal">${idealText}</div>
     `;
@@ -355,7 +355,7 @@ export class Ui {
       <div class="result-card wide">
         <h2>Раунд завершён</h2>
         <table class="cmp round">
-          <thead><tr><th>#</th><th>Получатель</th><th>По глобусу</th><th>Промах</th><th>Баллы</th></tr></thead>
+          <thead><tr><th>#</th><th>Получатель</th><th>По глобусу</th><th>Отклонение</th><th>Баллы</th></tr></thead>
           <tbody>${body}</tbody>
           <tfoot><tr><td colspan="4">Итого</td><td>${total}</td></tr></tfoot>
         </table>

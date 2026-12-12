@@ -1563,8 +1563,8 @@ export class Game {
     this.missLine.computeLineDistances();
     this.missLine.visible = true;
 
-    if (isFinite(missKm)) this.missLabel.set(formatKm(missKm), 'промах');
-    else this.missLabel.set('потеряна', 'посылка');
+    // только цифра расстояния, без слова «промах»
+    this.missLabel.set(isFinite(missKm) ? formatKm(missKm) : 'потеряна');
 
     // камера на паузе охватывает и точку падения, и цель
     const midPoint = a.clone().add(b).normalize();
