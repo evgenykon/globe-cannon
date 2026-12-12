@@ -592,7 +592,8 @@ export class Game {
     this.elevArc.geometry = new THREE.BufferGeometry().setFromPoints(pts);
 
     const mid = el / 2;
-    this.elevLabel.sprite.position.set(0, Math.sin(mid) * R * 1.45, Math.cos(mid) * R * 1.45);
+    // подпись — сбоку от дуги (в стороне от ствола и от баннера сверху)
+    this.elevLabel.sprite.position.set(-0.0145, Math.sin(mid) * R * 0.95, Math.cos(mid) * R * 0.95);
     this.elevLabel.set(`${this.params.elevDeg.toFixed(1)}°`);
 
     // сила 0.5…12 км/с -> 1…10 полосок
@@ -682,6 +683,8 @@ export class Game {
 
     const pos = latLonToVec3(origin.lat, origin.lon, DISPLAY_R * 1.0005);
     const { up, east, north } = localFrame(origin.lat, origin.lon);
+    this.camera.up.copy(up);
+    this.controls.target.copy(pos);
     this.cannonGroup.position.copy(pos);
     this.cannonGroup.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(east, up, north.clone().negate()));
     this.cannonGroup.visible = true;
@@ -1053,6 +1056,10 @@ export class Game {
     }
     this.updateDetailLevels();
 
+    // «верх» камеры — местная вертикаль: иначе на широте базы горизонт завален
+    const wantUp = this.desiredUp();
+    this.camera.up.lerp(wantUp, 1 - Math.pow(0.05, dt)).normalize();
+
     if (this.animating) {
       if (this.timeScale > 0) {
         this.flightT += dt * this.playRate * this.timeScale;
@@ -1188,6 +1195,13 @@ export class Game {
   }
 
   /** Поза камеры наводки: южнее базы, 45° над горизонтом, взгляд на север */
+  /** Куда должен смотреть «верх» камеры: местная вертикаль базы или снаряда */
+  private desiredUp(): THREE.Vector3 {
+    if (this.animating) return this.projectile.position.clone().normalize();
+    if (this.origin) return localFrame(this.origin.lat, this.origin.lon).up;
+    return new THREE.Vector3(0, 1, 0);
+  }
+
   private aimCameraPose(): { pos: THREE.Vector3; target: THREE.Vector3 } {
     const lat = this.origin ? this.origin.lat : 0;
     const lon = this.origin ? this.origin.lon : 0;
