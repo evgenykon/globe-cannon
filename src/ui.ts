@@ -226,7 +226,8 @@ export class Ui {
 
   private fillBaseSelect(): void {
     this.baseSelect.innerHTML = CITIES.map((c, i) => `<option value="${i}">${c.name} — ${c.country}</option>`).join('');
-    this.baseSelect.value = String(Math.max(0, CITIES.findIndex((c) => c.name === 'Москва')));
+    // база по умолчанию — случайный город из списка
+    this.baseSelect.value = String(Math.floor(Math.random() * CITIES.length));
   }
 
   /** Показать в полях актуальные параметры запуска */
