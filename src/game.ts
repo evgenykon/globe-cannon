@@ -132,6 +132,8 @@ export class Game {
   private playRate = BASE_RATE;
   /** до какого момента камера слушается игрока (вращение вокруг посылки) */
   private userOrbitUntil = 0;
+  /** плавный возврат камеры к точке старта по кнопке */
+  private focusingBase = false;
   private animating = false;
 
   onPhase?: (phase: Phase) => void;
@@ -464,7 +466,7 @@ export class Game {
   private launchDir(): THREE.Vector3 {
     const el = (this.params.elevDeg * Math.PI) / 180;
     const az = (this.params.azDeg * Math.PI) / 180;
-    return new THREE.Vector3(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)).normalize();
+    return new THREE.Vector3(Math.cos(el) * Math.sin(az), Math.sin(el), -Math.cos(el) * Math.cos(az)).normalize();
   }
 
   /** Текстовая подпись-спрайт: фиксированный размер в мире (уменьшается с зумом) */
@@ -507,7 +509,7 @@ export class Game {
 
     // компас: кольцо + стрелка на север (локальная +Z) + «N»
     const compass = new THREE.Group();
-    compass.position.set(0.0042, 0.00016, 0.0038);
+    compass.position.set(0.0042, 0.00016, -0.0038);
 
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(0.0019, 0.0023, 48),
@@ -517,17 +519,17 @@ export class Game {
     compass.add(ring);
 
     const needle = new THREE.Mesh(new THREE.ConeGeometry(0.00042, 0.0017, 4), new THREE.MeshBasicMaterial({ color: 0xff5c66 }));
-    needle.rotation.x = Math.PI / 2;
-    needle.position.set(0, 0.00035, 0.00085);
+    needle.rotation.x = -Math.PI / 2;
+    needle.position.set(0, 0.00035, -0.00085);
     compass.add(needle);
 
     const tail = new THREE.Mesh(new THREE.ConeGeometry(0.00038, 0.0013, 4), new THREE.MeshBasicMaterial({ color: 0xdde8f5 }));
-    tail.rotation.x = -Math.PI / 2;
-    tail.position.set(0, 0.00035, -0.0007);
+    tail.rotation.x = Math.PI / 2;
+    tail.position.set(0, 0.00035, 0.0007);
     compass.add(tail);
 
     const north = this.makeTextSprite('N', 0.0017, '#ffd9dd');
-    north.sprite.position.set(0, 0.0011, 0.0028);
+    north.sprite.position.set(0, 0.0011, -0.0028);
     compass.add(north.sprite);
     this.gauges.add(compass);
 
@@ -538,7 +540,7 @@ export class Game {
         new THREE.BoxGeometry(0.00055, 0.0001, len),
         new THREE.MeshBasicMaterial({ color: 0x4a3016, transparent: true, opacity: 0.95 })
       );
-      bar.position.set(-0.0040 + i * 0.00095, 0.00009, -0.0042 - len / 2);
+      bar.position.set(-0.0040 + i * 0.00095, 0.00009, 0.0042 + len / 2);
       this.gauges.add(bar);
       this.forceBars.push(bar);
     }
@@ -555,8 +557,8 @@ export class Game {
     this.barrelPivot.add(this.elevLabel.sprite);
 
     // подпись базы — плоская наклейка на поверхности южнее платформы
-    this.baseLabel = this.makeTextSprite('', 0.0038, '#eaf4ff');
-    this.baseLabel.sprite.position.set(0, 0.0018, -0.0122);
+    this.baseLabel = this.makeTextSprite('', 0.0028, '#eaf4ff');
+    this.baseLabel.sprite.position.set(0, 0.0018, 0.0122);
     this.cannonGroup.add(this.baseLabel.sprite);
   }
 
@@ -602,7 +604,7 @@ export class Game {
     const { up, east, north } = localFrame(this.target!.lat, this.target!.lon);
     const pos = latLonToVec3(this.target!.lat, this.target!.lon, DISPLAY_R * 1.0005);
     this.targetMarker.position.copy(pos);
-    this.targetMarker.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(east, up, north));
+    this.targetMarker.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(east, up, north.clone().negate()));
 
     const ring = new THREE.Mesh(
       new THREE.TorusGeometry(0.0125, 0.0014, 8, 40),
@@ -623,8 +625,8 @@ export class Game {
     this.targetMarker.add(pin);
 
     // подпись цели: город (страна), наклейка на поверхности
-    const nameLabel = this.makeTextSprite(`${this.target!.name} (${this.target!.country})`, 0.0038, '#ffd9dd');
-    nameLabel.sprite.position.set(0, 0.0018, -0.0122);
+    const nameLabel = this.makeTextSprite(`${this.target!.name} (${this.target!.country})`, 0.0028, '#ffd9dd');
+    nameLabel.sprite.position.set(0, 0.0018, 0.0122);
     this.targetMarker.add(nameLabel.sprite);
 
     this.targetMarker.visible = true;
@@ -665,12 +667,13 @@ export class Game {
     const pos = latLonToVec3(origin.lat, origin.lon, DISPLAY_R * 1.0005);
     const { up, east, north } = localFrame(origin.lat, origin.lon);
     this.cannonGroup.position.copy(pos);
-    this.cannonGroup.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(east, up, north));
+    this.cannonGroup.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(east, up, north.clone().negate()));
     this.cannonGroup.visible = true;
     this.baseLabel.set(origin.name);
 
     this.buildTargetMarker();
-    this.params.azDeg = bearingDeg({ lat: origin.lat, lon: origin.lon }, { lat: target.lat, lon: target.lon });
+    // ствол на старте смотрит на север, а не на цель: наводку игрок делает сам
+    this.params.azDeg = 0;
     this.updateCannonOrientation();
 
     const pose = this.aimCameraPose();
@@ -814,9 +817,7 @@ export class Game {
     const city = this.deliveryTargets[next];
     this.target = city;
     this.buildTargetMarker();
-    if (this.origin) {
-      this.params.azDeg = bearingDeg({ lat: this.origin.lat, lon: this.origin.lon }, { lat: city.lat, lon: city.lon });
-    }
+    this.params.azDeg = 0;
     this.updateCannonOrientation();
     this.updateDetailLevels(true);
     this.setPhase('aim');
@@ -845,6 +846,12 @@ export class Game {
     return this.params;
   }
 
+  /** Вернуть камеру к точке старта (базе) */
+  focusBase(): void {
+    this.deliveryFocus = null;
+    this.focusingBase = true;
+  }
+
   setTimeScale(scale: number): void {
     this.timeScale = scale;
   }
@@ -853,7 +860,7 @@ export class Game {
     const el = (this.params.elevDeg * Math.PI) / 180;
     const az = (this.params.azDeg * Math.PI) / 180;
     // поворот по азимуту вокруг местной вертикали, затем наклон направляющей
-    this.barrelPivot.rotation.set(0, az, 0);
+    this.barrelPivot.rotation.set(0, Math.PI - az, 0);
     this.tiltPivot.rotation.set(-el, 0, 0);
 
     const dir = this.launchDir();
@@ -940,7 +947,7 @@ export class Game {
       const p = this.result.flight.impact.clone().multiplyScalar(KM);
       this.impactMarker.clear();
       this.impactMarker.position.copy(p.clone().multiplyScalar(1.0002));
-      this.impactMarker.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(frame.east, frame.up, frame.north));
+      this.impactMarker.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(frame.east, frame.up, frame.north.clone().negate()));
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(0.004, 0.007, 32),
         new THREE.MeshBasicMaterial({ color: 0xffc447, transparent: true, opacity: 0.9, side: THREE.DoubleSide })
@@ -1075,8 +1082,11 @@ export class Game {
 
       if (this.flightT >= this.flightEndT) this.finishFlight();
     } else {
-      if (this.phase === 'delivery') {
+      if (this.phase === 'delivery' || this.focusingBase) {
         this.returnCameraToBase(dt);
+        if (this.focusingBase && this.camera.position.distanceTo(this.aimCameraPose().pos) < 0.002) {
+          this.focusingBase = false;
+        }
       } else {
         this.controls.update();
       }
@@ -1132,7 +1142,11 @@ export class Game {
       target: midPoint,
     };
 
-    const labelPos = pts[Math.floor(pts.length / 2)].clone().normalize().multiplyScalar(DISPLAY_R * 1.004);
+    // подпись сдвигаем вбок от дуги, чтобы пунктир её не перечёркивал
+    const perp = new THREE.Vector3().crossVectors(midPoint, b.clone().sub(a));
+    if (perp.lengthSq() < 1e-12) perp.copy(midPoint);
+    perp.normalize();
+    const labelPos = midPoint.clone().multiplyScalar(DISPLAY_R * 1.004).addScaledVector(perp, 0.0075);
     this.missLabel.sprite.position.copy(labelPos);
     this.missLabel.sprite.visible = true;
     // размер подписи подбираем так, чтобы она читалась при текущем удалении камеры

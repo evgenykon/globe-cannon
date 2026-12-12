@@ -402,3 +402,17 @@ table.cmp tfoot td {
   font-size: 14px;
   color: var(--accent2);
 }
+
+.mini {
+  width: 100%;
+  margin-top: 8px;
+  padding: 7px;
+  border-radius: 7px;
+  border: 1px solid var(--panel-brd);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 1px;
+  cursor: pointer;
+}
+.mini:hover { color: var(--fg); border-color: rgba(63, 216, 255, 0.5); }

@@ -17,14 +17,15 @@ const R2D = 180 / Math.PI;
 export function latLonToVec3(lat: number, lon: number, r = R_EARTH): THREE.Vector3 {
   const la = lat * D2R;
   const lo = lon * D2R;
-  return new THREE.Vector3(Math.cos(la) * Math.cos(lo), Math.sin(la), Math.cos(la) * Math.sin(lo)).multiplyScalar(r);
+  // z со знаком минус: без этого восток на экране оказывался левее запада (зеркальный глобус)
+  return new THREE.Vector3(Math.cos(la) * Math.cos(lo), Math.sin(la), -Math.cos(la) * Math.sin(lo)).multiplyScalar(r);
 }
 
 export function vec3ToLatLon(v: THREE.Vector3): LatLon {
   const n = v.clone().normalize();
   return {
     lat: Math.asin(THREE.MathUtils.clamp(n.y, -1, 1)) * R2D,
-    lon: Math.atan2(n.z, n.x) * R2D,
+    lon: Math.atan2(-n.z, n.x) * R2D,
   };
 }
 
@@ -64,9 +65,9 @@ export interface LocalFrame {
 export function localFrame(lat: number, lon: number): LocalFrame {
   const la = lat * D2R;
   const lo = lon * D2R;
-  const up = new THREE.Vector3(Math.cos(la) * Math.cos(lo), Math.sin(la), Math.cos(la) * Math.sin(lo));
-  const east = new THREE.Vector3(-Math.sin(lo), 0, Math.cos(lo));
-  const north = new THREE.Vector3().crossVectors(east, up);
+  const up = new THREE.Vector3(Math.cos(la) * Math.cos(lo), Math.sin(la), -Math.cos(la) * Math.sin(lo));
+  const east = new THREE.Vector3(-Math.sin(lo), 0, -Math.cos(lo));
+  const north = new THREE.Vector3().crossVectors(up, east);
   return { up, east, north };
 }
 

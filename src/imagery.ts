@@ -200,7 +200,7 @@ export function buildGlobeGeometry(radius: number, layer: TileLayer | null, lonS
     for (let i = 0; i <= lonSeg; i++) {
       const lon = -180 + (i / lonSeg) * 360;
       const lo = lon * (Math.PI / 180);
-      positions.push(Math.cos(la) * Math.cos(lo) * radius, Math.sin(la) * radius, Math.cos(la) * Math.sin(lo) * radius);
+      positions.push(Math.cos(la) * Math.cos(lo) * radius, Math.sin(la) * radius, -Math.cos(la) * Math.sin(lo) * radius);
       if (layer) {
         const [u, v] = layer.uv(lat, lon);
         uvs.push(u, v);
@@ -215,7 +215,7 @@ export function buildGlobeGeometry(radius: number, layer: TileLayer | null, lonS
       const b = a + 1;
       const c = a + lonSeg + 1;
       const d = c + 1;
-      indices.push(a, b, c, b, d, c);
+      indices.push(a, c, b, b, c, d);
     }
   }
 
@@ -245,7 +245,7 @@ export function buildPatchGeometry(
     for (let i = 0; i <= segs; i++) {
       const lon = center.lon - spanLon / 2 + (i / segs) * spanLon;
       const lo = lon * (Math.PI / 180);
-      positions.push(Math.cos(la) * Math.cos(lo) * radius, Math.sin(la) * radius, Math.cos(la) * Math.sin(lo) * radius);
+      positions.push(Math.cos(la) * Math.cos(lo) * radius, Math.sin(la) * radius, -Math.cos(la) * Math.sin(lo) * radius);
       const [u, v] = layer.uv(lat, lon);
       uvs.push(u, v);
     }
@@ -257,7 +257,7 @@ export function buildPatchGeometry(
       const c = a + segs + 1;
       const d = c + 1;
       // широта здесь растёт с j (в отличие от глобуса), поэтому обход обратный — наружу
-      indices.push(a, c, b, b, c, d);
+      indices.push(a, b, c, b, d, c);
     }
   }
   const geo = new THREE.BufferGeometry();

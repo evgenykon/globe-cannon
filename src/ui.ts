@@ -61,6 +61,7 @@ export class Ui {
           <div class="val"><input type="range" id="az" min="0" max="360" step="0.05"><input type="number" id="az-n" min="0" max="360" step="0.05"><span class="unit">°</span></div>
         </div>
         <button id="fire" class="fire">ОТПРАВИТЬ ПОСЫЛКУ</button>
+        <button id="to-base" class="mini">⟲ К точке старта</button>
         <div class="hint">Колесо мыши — зум, ЛКМ — вращение глобуса. Посылка не засчитывается, если прошла больше двух экваторов (${formatKm(MAX_PATH_KM)}).</div>
       </div>
 
@@ -210,6 +211,7 @@ export class Ui {
         num.value = String(clamped);
         this.params = { ...this.params, [key]: clamped };
         this.game.setParams(this.params);
+        this.renderInfo();
       };
       range.addEventListener('input', () => apply(Number(range.value)));
       num.addEventListener('input', () => apply(Number(num.value)));
@@ -219,6 +221,7 @@ export class Ui {
     sync(this.azInput, this.azNum, 'azDeg');
 
     this.fireBtn.addEventListener('click', () => this.game.fire());
+    document.getElementById('to-base')!.addEventListener('click', () => this.game.focusBase());
 
     document.getElementById('random-base')!.addEventListener('click', () => {
       const i = Math.floor(Math.random() * CITIES.length);
@@ -284,7 +287,7 @@ export class Ui {
       <div class="info-line"><span class="k">База</span><span class="v">${baseName}</span></div>
       <div class="info-line"><span class="k">Получатель</span><span class="v accent">${target.name}</span></div>
       <div class="info-line"><span class="k">По глобусу</span><span class="v">${formatKm(info.distanceKm)}</span></div>
-      <div class="info-line"><span class="k">Пеленг</span><span class="v">${info.bearingDeg.toFixed(1)}°</span></div>
+      <div class="info-line"><span class="k">Азимут ствола</span><span class="v">${this.game.getParams().azDeg.toFixed(1)}°</span></div>
       <div class="info-line"><span class="k">Баллы</span><span class="v">${round.score} · ${round.index + 1}/${round.total}</span></div>
     `;
   }
