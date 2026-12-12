@@ -182,7 +182,7 @@ export class Game {
   /** задержка камеры на месте падения, пока пыль разлетается */
   private landHold = 0;
   /** режим камеры в полёте: сбоку / из посылки / со старта / с финиша */
-  flightCamMode: 'side' | 'parcel' | 'launch' | 'finish' = 'side';
+  flightCamMode: 'side' | 'far' | 'parcel' | 'launch' | 'finish' = 'side';
   private raycaster = new THREE.Raycaster();
   /** плавный возврат камеры к точке старта по кнопке */
   private focusingBase = false;
@@ -193,7 +193,7 @@ export class Game {
   onRegionProgress?: (info: ProgressInfo) => void;
   onFlight?: (hud: FlightHud) => void;
   onZoom?: (spanKm: number) => void;
-  onCamMode?: (mode: 'side' | 'parcel' | 'launch' | 'finish') => void;
+  onCamMode?: (mode: 'side' | 'far' | 'parcel' | 'launch' | 'finish') => void;
   onLanding?: (info: LandingInfo) => void;
   onMessage?: (text: string, index: number, total: number) => void;
   onDelivery?: (row: DeliveryRow, ideal: ShotResult) => void;
@@ -1519,7 +1519,7 @@ export class Game {
     if (this.origin) this.camera.up.copy(localFrame(this.origin.lat, this.origin.lon).up);
   }
 
-  setFlightCamMode(mode: 'side' | 'parcel' | 'launch' | 'finish'): void {
+  setFlightCamMode(mode: 'side' | 'far' | 'parcel' | 'launch' | 'finish'): void {
     this.flightCamMode = mode;
     this.userOrbitUntil = 0;
     this.onCamMode?.(mode);
@@ -1601,7 +1601,7 @@ export class Game {
     if (this.result && this.result.flight.outcome === 'impact' && this.flightPoints.length > 1) {
       this.landingDust(this.flightPoints[this.flightPoints.length - 1]);
       // в видах со старта/финиша камеру не перехватываем — пусть остаётся на месте
-      if (this.flightCamMode !== 'launch' && this.flightCamMode !== 'finish') this.landHold = 1.2;
+      if (this.flightCamMode === 'side' || this.flightCamMode === 'parcel') this.landHold = 1.2;
     }
     if (!this.result || !this.target || !this.origin) return;
 
@@ -1665,7 +1665,7 @@ export class Game {
     this.rows.push(row);
     if (this.result.flight.impact) {
       this.showMissArc(this.result.flight.impact, latLonToVec3(this.target.lat, this.target.lon, 1), this.result.missKm);
-      if (this.flightCamMode === 'launch' || this.flightCamMode === 'finish') this.deliveryFocus = null;
+      if (this.flightCamMode !== 'side') this.deliveryFocus = null;
     }
     this.onDelivery?.(row, ideal);
 
@@ -1794,8 +1794,8 @@ export class Game {
       // виды со старта и с финиша: линии траектории не рисуем, вместо них — метеорный шлейф
       const farView = this.flightCamMode === 'launch' || this.flightCamMode === 'finish';
       // линии траектории рисуем только в боковом виде: во всех остальных они мешают
-      this.actualTrail.visible = this.flightCamMode === 'side';
-      if (this.flightCamMode !== 'side') this.idealLine.visible = false;
+      this.actualTrail.visible = this.flightCamMode === 'side' || this.flightCamMode === 'far';
+      if (this.flightCamMode !== 'side' && this.flightCamMode !== 'far') this.idealLine.visible = false;
       this.meteorTail.visible = farView;
       if (farView) this.updateMeteorTail(pos, idx);
       // перед приземлением принудительно боковой вид — иначе камера ныряет в грунт
@@ -1821,6 +1821,21 @@ export class Game {
         this.controls.update();
         this.projectileGlow.visible = false;
         this.projectile.visible = false;
+      } else if (this.flightCamMode === 'far') {
+        // издалека: камера над серединой дуги «старт → цель», виден весь глобус и обе точки
+        if (this.origin && this.target) {
+          const a = latLonToVec3(this.origin.lat, this.origin.lon, 1).normalize();
+          const b = latLonToVec3(this.target.lat, this.target.lon, 1).normalize();
+          const mid = a.clone().add(b).normalize();
+          if (mid.lengthSq() < 1e-6) mid.copy(MOON_DIR);
+          const camPos = mid.multiplyScalar(3.6);
+          const baseUp = localFrame(this.origin.lat, this.origin.lon).up;
+          this.camera.up.copy(baseUp);
+          this.camera.position.lerp(camPos, 1 - Math.pow(0.0008, dt));
+          this.controls.target.lerp(new THREE.Vector3(0, 0, 0), 1 - Math.pow(0.004, dt));
+          this.camera.lookAt(this.controls.target);
+          this.controls.update();
+        }
       } else if (this.flightCamMode === 'launch' || this.flightCamMode === 'finish') {
         // неподвижная камера на старте или на финише, следит за посылкой
         const anchorCity = this.flightCamMode === 'launch' ? this.origin : this.target;

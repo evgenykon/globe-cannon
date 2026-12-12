@@ -73,6 +73,7 @@ export class Ui {
 
       <div class="cams hidden" id="cams">
         <button data-cam="side" title="Вид сбоку">◧</button>
+        <button data-cam="far" title="Вид издалека (с орбиты)">🌍</button>
         <button data-cam="parcel" title="Вид из посылки">📦</button>
         <button data-cam="launch" title="Вид с точки старта">🚀</button>
         <button data-cam="finish" title="Вид с точки финиша">🎯</button>
@@ -263,7 +264,7 @@ export class Ui {
     this.camsEl = document.getElementById('cams')!;
     this.camsEl.querySelectorAll('button').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const mode = btn.getAttribute('data-cam') as 'side' | 'parcel' | 'launch' | 'finish';
+        const mode = btn.getAttribute('data-cam') as 'side' | 'far' | 'parcel' | 'launch' | 'finish';
         this.game.setFlightCamMode(mode);
         this.camsEl.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b === btn));
       });
