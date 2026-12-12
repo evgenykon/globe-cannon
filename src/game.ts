@@ -915,7 +915,12 @@ export class Game {
     const shot = simulateShot(originLL, targetLL, { ...this.params }, 'full', MOON_POS_KM);
     this.result = shot;
 
-    this.flightPoints = shot.flight.points.map((p) => p.clone().multiplyScalar(KM));
+    this.flightPoints = shot.flight.points.map((p) => {
+      const v = p.clone().multiplyScalar(KM);
+      // поднимаем на ~1.5 км над поверхностью: иначе линия совпадает по глубине с шаром
+      if (v.length() < DISPLAY_R * 1.02) v.setLength(Math.max(v.length(), DISPLAY_R * 1.00024));
+      return v;
+    });
     this.flightTimes = shot.flight.times;
     this.flightPaths = shot.flight.paths;
 
@@ -1092,7 +1097,9 @@ export class Game {
       const side = new THREE.Vector3().crossVectors(vel, up);
       if (side.lengthSq() < 1e-9) side.set(1, 0, 0);
       side.normalize();
-      const d = 0.1 + r * 0.3;
+      // отходим с ростом пути: близко у старта, широко на длинной дуге
+      const grow = Math.min(1, pathKm / 20000);
+      const d = 0.16 + r * 0.28 + grow * 0.55;
       const desired = pos
         .clone()
         .addScaledVector(side, d * 0.8)
