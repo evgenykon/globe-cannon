@@ -188,8 +188,10 @@ input[type='number'] {
   align-items: center;
   justify-content: center;
   background: radial-gradient(ellipse at center, rgba(4, 10, 20, 0.35), rgba(2, 4, 9, 0.88));
-  pointer-events: auto;
+  /* подложка не перехватывает мышь: глобус можно крутить прямо под меню */
+  pointer-events: none;
 }
+.start-card { pointer-events: auto; }
 .start-card {
   width: 430px;
   padding: 28px 30px;
@@ -262,9 +264,11 @@ select option:checked {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(2, 5, 10, 0.72);
-  pointer-events: auto;
+  background: rgba(2, 5, 10, 0.55);
+  /* как и стартовый экран, не мешает вращать глобус под карточкой */
+  pointer-events: none;
 }
+.result-card { pointer-events: auto; }
 .result-card {
   width: 470px;
   padding: 26px 30px 22px;

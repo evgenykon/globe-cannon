@@ -62,6 +62,7 @@ export class Game {
   private targetMarker = new THREE.Group();
   private impactMarker = new THREE.Group();
   private moonMesh: THREE.Mesh;
+  private fillLight!: THREE.DirectionalLight;
 
   private projectile: THREE.Mesh;
   private actualTrail: THREE.Line;
@@ -170,6 +171,11 @@ export class Game {
     const rim = new THREE.DirectionalLight(0x3d6fbf, 0.6);
     rim.position.set(-4, -1, -3);
     this.scene.add(rim);
+
+    // заполняющий свет от камеры: модель пушки не проваливается в чёрное при любом ракурсе
+    this.fillLight = new THREE.DirectionalLight(0xcfe0ff, 1.25);
+    this.scene.add(this.fillLight);
+    this.scene.add(this.fillLight.target);
   }
 
   private addStars(): void {
@@ -296,34 +302,88 @@ export class Game {
   }
 
   private buildCannon(): void {
-    const mat = new THREE.MeshStandardMaterial({ color: 0x8f969f, metalness: 0.75, roughness: 0.35 });
-    const dark = new THREE.MeshStandardMaterial({ color: 0x33383f, metalness: 0.5, roughness: 0.6 });
+    const steel = new THREE.MeshStandardMaterial({ color: 0x8d949d, metalness: 0.7, roughness: 0.45, emissive: 0x0d1014 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x3a3f46, metalness: 0.55, roughness: 0.6, emissive: 0x0b0e12 });
+    const gunmetal = new THREE.MeshStandardMaterial({ color: 0x555c66, metalness: 0.85, roughness: 0.32, emissive: 0x0d1014 });
 
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.0052, 0.0062, 0.0026, 20), dark);
-    base.position.y = 0.0013;
+    // основание: плита на грунте + болты по кругу
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.0022, 0.0024, 0.0008, 28), dark);
+    base.position.y = 0.0004;
     this.cannonGroup.add(base);
 
-    const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(0.0088, 0.0008, 8, 32),
-      new THREE.MeshBasicMaterial({ color: 0x3fe0ff, transparent: true, opacity: 0.8 })
-    );
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = 0.0004;
-    this.cannonGroup.add(ring);
+    const rivetGeo = new THREE.SphereGeometry(0.00015, 6, 5);
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      const bolt = new THREE.Mesh(rivetGeo, steel);
+      bolt.position.set(Math.cos(a) * 0.00195, 0.0008, Math.sin(a) * 0.00195);
+      this.cannonGroup.add(bolt);
+    }
 
-    this.barrelPivot.position.y = 0.0026;
+    // тумба (barbette) с наклонной юбкой
+    const barbette = new THREE.Mesh(new THREE.CylinderGeometry(0.0018, 0.00205, 0.0014, 24), steel);
+    barbette.position.y = 0.0015;
+    this.cannonGroup.add(barbette);
+
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.0018, 0.00012, 8, 28), gunmetal);
+    collar.rotation.x = Math.PI / 2;
+    collar.position.y = 0.00218;
+    this.cannonGroup.add(collar);
+
+    // щёки люльки: между ними качается ствол
+    const cheekGeo = new THREE.BoxGeometry(0.00028, 0.0011, 0.0009);
+    for (const sx of [-1, 1]) {
+      const cheek = new THREE.Mesh(cheekGeo, dark);
+      cheek.position.set(sx * 0.00062, 0.00275, 0);
+      this.cannonGroup.add(cheek);
+    }
+
+    // цапфы (ось качания)
+    const trunnion = new THREE.Mesh(new THREE.CylinderGeometry(0.00018, 0.00018, 0.0015, 10), gunmetal);
+    trunnion.rotation.z = Math.PI / 2;
+    trunnion.position.y = 0.0030;
+    this.cannonGroup.add(trunnion);
+
+    this.barrelPivot.position.y = 0.0030;
     this.cannonGroup.add(this.barrelPivot);
 
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.0011, 0.0017, 0.0135, 14), mat);
-    barrel.position.y = 0.00675;
+    // казённик
+    const breech = new THREE.Mesh(new THREE.BoxGeometry(0.00072, 0.00072, 0.00086), gunmetal);
+    breech.position.set(0, -0.0003, 0);
+    this.barrelPivot.add(breech);
+
+    // кожух противооткатных устройств
+    const recoil = new THREE.Mesh(new THREE.CylinderGeometry(0.00034, 0.00038, 0.0022, 16), dark);
+    recoil.position.y = 0.00115;
+    this.barrelPivot.add(recoil);
+
+    // ствол: длинный, с утолщением у казны
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.00021, 0.00034, 0.0062, 20), steel);
+    barrel.position.y = 0.00425;
     this.barrelPivot.add(barrel);
 
-    const muzzle = new THREE.Mesh(
-      new THREE.SphereGeometry(0.0022, 12, 10),
-      new THREE.MeshBasicMaterial({ color: 0xffd479, transparent: true, opacity: 0.75 })
-    );
-    muzzle.position.y = 0.014;
+    // дульный тормоз
+    const brake = new THREE.Mesh(new THREE.CylinderGeometry(0.00028, 0.00028, 0.0005, 14), gunmetal);
+    brake.position.y = 0.00755;
+    this.barrelPivot.add(brake);
+    for (const sx of [-1, 1]) {
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.0001, 0.0004, 0.0003), dark);
+      fin.position.set(sx * 0.00026, 0.00755, 0);
+      this.barrelPivot.add(fin);
+    }
+
+    const muzzle = new THREE.Mesh(new THREE.CircleGeometry(0.00019, 14), new THREE.MeshBasicMaterial({ color: 0x05070a }));
+    muzzle.rotation.x = -Math.PI / 2;
+    muzzle.position.y = 0.00784;
     this.barrelPivot.add(muzzle);
+
+    // маркер позиции на грунте
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(0.0034, 0.00013, 8, 40),
+      new THREE.MeshBasicMaterial({ color: 0x3fe0ff, transparent: true, opacity: 0.7 })
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.0002;
+    this.cannonGroup.add(ring);
   }
 
   private buildTargetMarker(): void {
@@ -388,7 +448,7 @@ export class Game {
     this.updateCannonOrientation();
 
     this.controls.target.copy(pos);
-    this.camera.position.copy(pos.clone().addScaledVector(up, 0.16));
+    this.camera.position.copy(pos.clone().addScaledVector(up, 0.2));
     this.controls.enabled = true;
     this.controls.update();
 
@@ -450,7 +510,7 @@ export class Game {
     const dir = new THREE.Vector3(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)).normalize();
     this.barrelPivot.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
 
-    this.aimRay.geometry.setFromPoints([dir.clone().multiplyScalar(0.016), dir.clone().multiplyScalar(0.065)]);
+    this.aimRay.geometry.setFromPoints([dir.clone().multiplyScalar(0.009), dir.clone().multiplyScalar(0.052)]);
     this.aimRay.visible = this.phase === 'aim';
     if (this.aimRay.parent !== this.cannonGroup) this.cannonGroup.add(this.aimRay);
   }
@@ -575,7 +635,7 @@ export class Game {
     const pos = latLonToVec3(this.origin.lat, this.origin.lon, DISPLAY_R * 1.0005);
     const { up } = localFrame(this.origin.lat, this.origin.lon);
     this.controls.target.copy(pos);
-    this.camera.position.copy(pos.clone().addScaledVector(up, 0.16));
+    this.camera.position.copy(pos.clone().addScaledVector(up, 0.2));
     this.controls.update();
     this.aimRay.visible = true;
     this.setPhase('aim');
@@ -587,6 +647,13 @@ export class Game {
 
   private tick(): void {
     const dt = Math.min(this.clock.getDelta(), 0.1);
+
+    // подсветка «от зрителя», чтобы ствол и тумба читались с любого ракурса
+    if (this.fillLight) {
+      this.fillLight.position.copy(this.camera.position);
+      this.fillLight.target.position.copy(this.controls.target);
+      this.fillLight.target.updateMatrixWorld();
+    }
 
     if (this.animating) {
       if (this.timeScale > 0) {
