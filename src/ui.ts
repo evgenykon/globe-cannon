@@ -363,15 +363,18 @@ export class Ui {
     `;
 
     if (info.score > 0) {
-      // есть баллы — вместо разбора траектории хвалим
-      const praise =
-        info.score >= 90 ? 'Ювелирно — посылка легла точно по адресу.'
-        : info.score >= 60 ? 'Отличный залп: попал в город.'
-        : info.score >= 30 ? 'Хорошо — попал рядом с адресом.'
-        : 'Доставлено в окрестности, но уже по делу.';
+      // есть баллы — вместо разбора траектории хвалим (шкала: 100·e^(−промах/300 км))
+      const tiers: [number, string, string][] = [
+        [90, 'снайпер планеты', 'Ювелирно: посылка легла почти в самый центр города.'],
+        [70, 'отличный залп', 'Посылка накрыла город — до центра считанные десятки километров.'],
+        [45, 'хороший выстрел', 'Попал в пригород: до центра чуть больше сотни километров.'],
+        [20, 'приемлемо', 'Посылка упала в области — до города ещё несколько сотен километров.'],
+        [1, 'уже неплохо', 'Дошло хотя бы до нужной страны, но до города далеко.'],
+      ];
+      const tier = tiers.find(([min]) => info.score >= min) ?? tiers[tiers.length - 1];
       advice.className = 'land-advice praise';
-      advice.innerHTML = `<div class="adv-title">точный расчёт</div>
-        <div class="adv-ideal">${praise}</div>`;
+      advice.innerHTML = `<div class="adv-title">${tier[1]}</div>
+        <div class="adv-ideal">${tier[2]}</div>`;
     } else {
       const dS = info.mine.speed - info.ideal.speed;
       const dE = info.mine.elevDeg - info.ideal.elevDeg;
