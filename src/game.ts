@@ -435,6 +435,10 @@ export class Game {
     this.updateCannonOrientation();
   }
 
+  getParams(): ShotParams {
+    return this.params;
+  }
+
   setTimeScale(scale: number): void {
     this.timeScale = scale;
   }
@@ -446,7 +450,7 @@ export class Game {
     const dir = new THREE.Vector3(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)).normalize();
     this.barrelPivot.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
 
-    this.aimRay.geometry.setFromPoints([dir.clone().multiplyScalar(0.016), dir.clone().multiplyScalar(0.1)]);
+    this.aimRay.geometry.setFromPoints([dir.clone().multiplyScalar(0.016), dir.clone().multiplyScalar(0.065)]);
     this.aimRay.visible = this.phase === 'aim';
     if (this.aimRay.parent !== this.cannonGroup) this.cannonGroup.add(this.aimRay);
   }

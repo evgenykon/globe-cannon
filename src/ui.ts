@@ -128,6 +128,7 @@ export class Ui {
     this.buildTimeScaleButtons(q<HTMLElement>('#ts-row'));
     this.fillCitySelects();
     this.wire();
+    this.syncInputs(game.getParams());
 
     game.onPhase = (phase) => this.onPhase(phase);
     game.onWorldProgress = (p) => this.showProgress(`Мир ${p.loaded}/${p.total} тайлов`, p.loaded / p.total);
@@ -162,6 +163,19 @@ export class Ui {
     this.targetSelect.innerHTML = html;
     this.originSelect.value = String(Math.max(0, CITIES.findIndex((c) => c.name === 'Москва')));
     this.targetSelect.value = String(Math.max(0, CITIES.findIndex((c) => c.name === 'Токио')));
+  }
+
+  /** Показать в полях актуальные параметры залпа */
+  private syncInputs(p: ShotParams): void {
+    const fmt = (v: number) => String(Math.round(v * 1000) / 1000);
+    this.speedInput.value = fmt(p.speed);
+    this.speedNum.value = fmt(p.speed);
+    this.elevInput.value = fmt(p.elevDeg);
+    this.elevNum.value = fmt(p.elevDeg);
+    this.azInput.value = fmt(p.azDeg);
+    this.azNum.value = fmt(p.azDeg);
+    this.params = { ...p };
+    this.game.setParams(this.params);
   }
 
   private wire(): void {
@@ -201,12 +215,7 @@ export class Ui {
       this.loadingBox.classList.add('hidden');
       try {
         await this.game.setLocation(origin, target);
-        this.params = {
-          speed: Number(this.speedInput.value),
-          elevDeg: Number(this.elevInput.value),
-          azDeg: Number(this.azInput.value),
-        };
-        this.game.setParams(this.params);
+        this.syncInputs(this.game.getParams());
       } catch (e) {
         console.error(e);
       }
@@ -222,6 +231,7 @@ export class Ui {
     if (phase === 'aim') {
       this.loadingBox.classList.add('hidden');
       this.fireBtn.disabled = false;
+      this.syncInputs(this.game.getParams());
       const active = this.tsButtons[1];
       this.tsButtons.forEach((b) => b.classList.toggle('active', b === active));
       this.game.setTimeScale(1);
