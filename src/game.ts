@@ -1276,6 +1276,8 @@ export class Game {
     this.buildTargetMarker();
     this.params.azDeg = 0;
     this.updateCannonOrientation();
+    // после полёта «верх» камеры остался от снаряда — возвращаем вертикаль базы
+    if (this.origin) this.camera.up.copy(localFrame(this.origin.lat, this.origin.lon).up);
     this.updateDetailLevels(true);
     this.setPhase('aim');
     this.onMessage?.(`Следующая посылка: ${city.name} (${city.country}) · ${formatCoord(city.lat, city.lon)}`, next + 1, this.deliveryTargets.length);
@@ -1319,6 +1321,9 @@ export class Game {
   focusBase(): void {
     this.deliveryFocus = null;
     this.focusingBase = true;
+    // возвращаем и «верх» камеры к местной вертикали базы: после полёта он остаётся
+    // привязанным к вертикали снаряда, из-за этого горизонт был завален
+    if (this.origin) this.camera.up.copy(localFrame(this.origin.lat, this.origin.lon).up);
   }
 
   setTimeScale(scale: number): void {
