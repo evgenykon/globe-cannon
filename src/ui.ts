@@ -59,7 +59,7 @@ export class Ui {
           <div class="val"><input type="range" id="elev" min="0" max="89" step="0.05"><input type="number" id="elev-n" min="0" max="89" step="0.05"><span class="unit">°</span></div>
         </div>
         <div class="row">
-          <label>Азимут (от севера)</label>
+          <label>Направление</label>
           <div class="val"><input type="range" id="az" min="-180" max="180" step="0.05"><input type="number" id="az-n" min="-180" max="180" step="0.05"><span class="unit">°</span></div>
         </div>
         <button id="fire" class="fire">ОТПРАВИТЬ ПОСЫЛКУ</button>
@@ -298,7 +298,7 @@ export class Ui {
       <div class="info-line"><span class="k">База</span><span class="v">${baseName}</span></div>
       <div class="info-line"><span class="k">Получатель</span><span class="v accent">${target.name}</span></div>
       <div class="info-line"><span class="k">По глобусу</span><span class="v">${formatKm(info.distanceKm)}</span></div>
-      <div class="info-line"><span class="k">Азимут ствола</span><span class="v">${this.game.getParams().azDeg.toFixed(1)}°</span></div>
+      <div class="info-line"><span class="k">Направление ствола</span><span class="v">${this.game.getParams().azDeg.toFixed(1)}°</span></div>
       <div class="info-line"><span class="k">Баллы</span><span class="v">${round.score} · ${round.index + 1}/${round.total}</span></div>
     `;
   }

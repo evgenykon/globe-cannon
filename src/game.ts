@@ -702,18 +702,6 @@ export class Game {
     g.arc(cx, cy, 250, 0, TAU);
     g.fill();
 
-    // внешнее кольцо
-    g.strokeStyle = 'rgba(140,215,255,0.55)';
-    g.lineWidth = 7;
-    g.beginPath();
-    g.arc(cx, cy, 236, 0, TAU);
-    g.stroke();
-    g.strokeStyle = 'rgba(140,215,255,0.22)';
-    g.lineWidth = 3;
-    g.beginPath();
-    g.arc(cx, cy, 200, 0, TAU);
-    g.stroke();
-
     // риски: каждые 5°, длиннее на 30°, самые длинные на 90°
     for (let i = 0; i < 72; i++) {
       const a = (i / 72) * TAU - Math.PI / 2;
@@ -731,16 +719,16 @@ export class Game {
     // буквы сторон света (север — акцентный)
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.font = 'bold 58px "Segoe UI", Arial, sans-serif';
+    g.font = 'bold 42px "Segoe UI", Arial, sans-serif';
     const letters: [string, number, string][] = [
-      ['С', -Math.PI / 2, '#ff7b86'],
-      ['В', 0, 'rgba(226,240,255,0.92)'],
-      ['Ю', Math.PI / 2, 'rgba(226,240,255,0.92)'],
-      ['З', Math.PI, 'rgba(226,240,255,0.92)'],
+      ['N', -Math.PI / 2, '#ff7b86'],
+      ['E', 0, 'rgba(226,240,255,0.92)'],
+      ['S', Math.PI / 2, 'rgba(226,240,255,0.92)'],
+      ['W', Math.PI, 'rgba(226,240,255,0.92)'],
     ];
     for (const [t, a, col] of letters) {
       g.fillStyle = col;
-      g.fillText(t, cx + Math.cos(a) * 150, cy + Math.sin(a) * 150);
+      g.fillText(t, cx + Math.cos(a) * 122, cy + Math.sin(a) * 122);
     }
 
     // роза: красная половина на север, светлая на юг
@@ -922,7 +910,7 @@ export class Game {
 
     // компас: картинка-декаль, лежащая на грунте у базы
     const compass = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.0125, 0.0125),
+      new THREE.PlaneGeometry(0.0155, 0.0155),
       new THREE.MeshBasicMaterial({
         map: this.makeCompassTexture(),
         transparent: true,
@@ -931,7 +919,7 @@ export class Game {
       })
     );
     compass.rotation.x = -Math.PI / 2; // плоскость на грунт, «верх» текстуры смотрит на север
-    compass.position.set(0.0066, 0.00022, -0.0062);
+    compass.position.set(0, 0.00022, -0.0088); // строго севернее пушки
     compass.renderOrder = 20; // выше патча карты (10), ниже подписей (60)
     this.gauges.add(compass);
 
