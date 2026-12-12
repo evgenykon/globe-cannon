@@ -63,7 +63,7 @@ export class Ui {
           <label>Направление</label>
           <div class="val"><input type="range" id="az" min="-180" max="180" step="0.05"><input type="number" id="az-n" min="-180" max="180" step="0.05"><span class="unit">°</span></div>
         </div>
-        <button id="fire" class="fire">ВЫСЛАТЬ</button>
+        <button id="fire" class="fire"><span class="fire-ico">📦</span>ВЫСЛАТЬ</button>
         <div class="mini-row">
           <button id="to-base" class="mini">⟲ К старту</button>
         </div>

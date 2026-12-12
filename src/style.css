@@ -137,15 +137,16 @@ input[type='number'] {
   border-radius: 8px;
   background: linear-gradient(135deg, #4fe0ff, #2f8dff);
   color: #02131c;
-  font-size: 15px;
-  font-weight: 800;
-  letter-spacing: 2px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 1.2px;
   cursor: pointer;
   box-shadow: 0 6px 26px rgba(63, 216, 255, 0.32);
   transition: transform 0.12s ease, filter 0.12s ease;
 }
 .fire:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.08); }
 .fire:disabled { opacity: 0.45; cursor: default; }
+.fire .fire-ico { margin-right: 8px; font-size: 15px; vertical-align: -1px; }
 .hint { margin-top: 9px; font-size: 10px; color: #6d8298; line-height: 1.45; }
 
 /* ---------- телеметрия полёта ---------- */
