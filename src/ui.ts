@@ -52,7 +52,7 @@ export class Ui {
 
       <div class="controls hidden" id="controls">
         <div class="row">
-          <label>Сила запуска</label>
+          <label>Скорость вылета</label>
           <div class="val"><input type="range" id="speed" min="1" max="12" step="0.001"><input type="number" id="speed-n" min="1" max="12" step="0.001"><span class="unit">км/с</span></div>
         </div>
         <div class="row">
@@ -118,7 +118,7 @@ export class Ui {
       <div class="start" id="start">
         <div class="start-card">
           <h1>ГЛОБАЛЬНАЯ ДОСТАВКА</h1>
-          <p class="sub">Выбери базу — оттуда уходят все посылки. Дальше приходят адреса по всему миру: наводи, задавай силу, угол и азимут, отправляй. В конце раунда — таблица отклонений и сумма баллов.</p>
+          <p class="sub">Выбери базу — оттуда уходят все посылки. Дальше приходят адреса по всему миру: наводи, задавай скорость вылета, угол и направление, отправляй. В конце раунда — таблица отклонений и сумма баллов.</p>
           <div class="field">
             <label for="base">База отправки</label>
             <select id="base"></select>
