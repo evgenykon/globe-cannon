@@ -1367,6 +1367,12 @@ export class Game {
     this.updateCannonOrientation();
     // после полёта «верх» камеры остался от снаряда — возвращаем вертикаль базы
     if (this.origin) this.camera.up.copy(localFrame(this.origin.lat, this.origin.lon).up);
+    // и ставим камеру ровно в позу наводки: иначе она остаётся там, где её бросил
+    // предыдущий кадр (между точкой падения и целью) — «случайное место»
+    const pose = this.aimCameraPose();
+    this.controls.target.copy(pose.target);
+    this.camera.position.copy(pose.pos);
+    this.controls.update();
     this.updateDetailLevels(true);
     this.setPhase('aim');
     this.onMessage?.(`Следующая посылка: ${city.name} (${city.country}) · ${formatCoord(city.lat, city.lon)}`, next + 1, this.deliveryTargets.length);
