@@ -1882,6 +1882,10 @@ export class Game {
       }
     }
 
+    // камера не уходит под поверхность ни в одном режиме
+    const minRadius = DISPLAY_R * 1.006;
+    if (this.camera.position.length() < minRadius) this.camera.position.setLength(minRadius);
+
     if (this.pendingAdvance !== null && performance.now() >= this.pendingAdvance) {
       this.pendingAdvance = null;
       this.nextDelivery();

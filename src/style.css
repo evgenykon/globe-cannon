@@ -494,6 +494,18 @@ table.cmp tfoot td {
   clip-path: polygon(10% 0, 90% 0, 100% 100%, 0 100%);
   filter: drop-shadow(0 -8px 16px rgba(0, 0, 0, 0.5));
 }
+/* лёгкое «дыхание» посылки в кадре: наклоны и покачивание */
+@keyframes fpvSway {
+  0% { transform: translate(-50%, 0) rotate(-1.6deg); }
+  25% { transform: translate(calc(-50% + 5px), -3px) rotate(0.4deg); }
+  50% { transform: translate(-50%, -5px) rotate(1.8deg); }
+  75% { transform: translate(calc(-50% - 5px), -2px) rotate(-0.6deg); }
+  100% { transform: translate(-50%, 0) rotate(-1.6deg); }
+}
+.fpv-box {
+  animation: fpvSway 6s ease-in-out infinite;
+  will-change: transform;
+}
 .fpv-box::before {
   content: '';
   position: absolute;
