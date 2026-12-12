@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { R_EARTH, bearingDeg, distanceKm, latLonToVec3, localFrame, type LatLon } from './geo';
+import { R_EARTH, bearingDeg, distanceKm, formatKm, latLonToVec3, localFrame, type LatLon } from './geo';
 import type { City } from './cities';
 import { CITIES } from './cities';
 import {
@@ -30,7 +30,7 @@ import {
 const DISPLAY_R = 1;
 const KM = 1 / R_EARTH; // км -> единицы сцены
 /** высота камеры над базой в режиме наводки, единицы сцены (~570 км) */
-const AIM_CAM_DIST = 0.09;
+const AIM_CAM_DIST = 0.05;
 /** базовая скорость воспроизведения: секунд симуляции на секунду реального времени */
 const BASE_RATE = 100;
 /** доступные множители ускорения времени (0 = пауза) */
@@ -99,6 +99,17 @@ export class Game {
   private moonMesh: THREE.Mesh;
   private fillLight!: THREE.DirectionalLight;
 
+  // приборы у базы: компас, дуга угла, шкала силы
+  private gauges = new THREE.Group();
+  private forceBars: THREE.Mesh[] = [];
+  private elevArc!: THREE.Line;
+  private elevLabel!: { sprite: THREE.Sprite; set: (t: string) => void };
+  private elevHorizon!: THREE.Line;
+  private baseLabel!: { sprite: THREE.Sprite; set: (t: string) => void };
+  private missLine!: THREE.Line;
+  private deliveryFocus: { pos: THREE.Vector3; target: THREE.Vector3 } | null = null;
+  private missLabel!: { sprite: THREE.Sprite; set: (t: string) => void };
+
   private projectile: THREE.Mesh;
   private actualTrail: THREE.Line;
   private actualTrailGeom: THREE.BufferGeometry;
@@ -119,6 +130,8 @@ export class Game {
   private flightT = 0;
   private flightEndT = 0;
   private playRate = BASE_RATE;
+  /** до какого момента камера слушается игрока (вращение вокруг посылки) */
+  private userOrbitUntil = 0;
   private animating = false;
 
   onPhase?: (phase: Phase) => void;
@@ -154,6 +167,14 @@ export class Game {
     this.controls.zoomSpeed = 0.8;
     this.controls.minDistance = 0.02;
     this.controls.maxDistance = 140;
+    // правая кнопка — вращение вокруг цели съёмки (посылки в полёте)
+    this.controls.mouseButtons.RIGHT = THREE.MOUSE.ROTATE;
+    this.controls.addEventListener('start', () => {
+      this.userOrbitUntil = Number.POSITIVE_INFINITY;
+    });
+    this.controls.addEventListener('end', () => {
+      this.userOrbitUntil = performance.now() + 2500;
+    });
 
     this.scene.background = new THREE.Color(0x05070d);
     this.addLights();
@@ -196,6 +217,18 @@ export class Game {
     this.cannonGroup.visible = false;
     this.scene.add(this.cannonGroup);
     this.buildLauncher();
+    this.buildGauges();
+    this.missLine = new THREE.Line(
+      new THREE.BufferGeometry(),
+      new THREE.LineDashedMaterial({ color: 0xffc447, dashSize: 0.004, gapSize: 0.003, transparent: true, opacity: 0.95 })
+    );
+    this.missLine.frustumCulled = false;
+    this.missLine.visible = false;
+    this.missLine.renderOrder = 40;
+    this.scene.add(this.missLine);
+    this.missLabel = this.makeTextSprite('', 0.0035, '#ffc447');
+    this.missLabel.sprite.visible = false;
+    this.scene.add(this.missLabel.sprite);
 
     this.targetMarker.visible = false;
     this.scene.add(this.targetMarker);
@@ -423,7 +456,7 @@ export class Game {
 
     // нос направляющей
     const tip = new THREE.Mesh(new THREE.BoxGeometry(0.0020, 0.00016, 0.00022), accent);
-    tip.position.set(0, 0.00026, 0.0081);
+    tip.position.set(0, 0.00026, 0.0062);
     this.tiltPivot.add(tip);
   }
 
@@ -434,7 +467,137 @@ export class Game {
     return new THREE.Vector3(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)).normalize();
   }
 
+  /** Текстовая подпись-спрайт: фиксированный размер в мире (уменьшается с зумом) */
+  private makeTextSprite(text: string, hUnits: number, color: string): { sprite: THREE.Sprite; set: (t: string) => void } {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d')!;
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.generateMipmaps = false;
+    texture.minFilter = THREE.LinearFilter;
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false }));
+    sprite.renderOrder = 60;
+    sprite.scale.set(hUnits * 4, hUnits, 1);
+    const draw = (t: string) => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      let size = 76;
+      ctx.font = `600 ${size}px "Segoe UI", Arial, sans-serif`;
+      while (ctx.measureText(t).width > 478 && size > 28) {
+        size -= 4;
+        ctx.font = `600 ${size}px "Segoe UI", Arial, sans-serif`;
+      }
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 12;
+      ctx.strokeStyle = 'rgba(2,6,10,0.85)';
+      ctx.strokeText(t, 256, 66);
+      ctx.fillStyle = color;
+      ctx.fillText(t, 256, 66);
+      texture.needsUpdate = true;
+    };
+    draw(text);
+    return { sprite, set: draw };
+  }
+
+  /** Приборы на поверхности у базы: компас, шкала силы, дуга угла, подписи */
+  private buildGauges(): void {
+    this.cannonGroup.add(this.gauges);
+
+    // компас: кольцо + стрелка на север (локальная +Z) + «N»
+    const compass = new THREE.Group();
+    compass.position.set(0.0042, 0.00016, 0.0038);
+
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.0019, 0.0023, 48),
+      new THREE.MeshBasicMaterial({ color: 0x8fd8ff, transparent: true, opacity: 0.55, side: THREE.DoubleSide })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    compass.add(ring);
+
+    const needle = new THREE.Mesh(new THREE.ConeGeometry(0.00042, 0.0017, 4), new THREE.MeshBasicMaterial({ color: 0xff5c66 }));
+    needle.rotation.x = Math.PI / 2;
+    needle.position.set(0, 0.00035, 0.00085);
+    compass.add(needle);
+
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.00038, 0.0013, 4), new THREE.MeshBasicMaterial({ color: 0xdde8f5 }));
+    tail.rotation.x = -Math.PI / 2;
+    tail.position.set(0, 0.00035, -0.0007);
+    compass.add(tail);
+
+    const north = this.makeTextSprite('N', 0.0017, '#ffd9dd');
+    north.sprite.position.set(0, 0.0011, 0.0028);
+    compass.add(north.sprite);
+    this.gauges.add(compass);
+
+    // шкала силы: 10 оранжевых полосок, длина растёт с номером
+    for (let i = 0; i < 10; i++) {
+      const len = 0.0009 + i * 0.00019;
+      const bar = new THREE.Mesh(
+        new THREE.BoxGeometry(0.00055, 0.0001, len),
+        new THREE.MeshBasicMaterial({ color: 0x4a3016, transparent: true, opacity: 0.95 })
+      );
+      bar.position.set(-0.0040 + i * 0.00095, 0.00009, -0.0042 - len / 2);
+      this.gauges.add(bar);
+      this.forceBars.push(bar);
+    }
+
+    // дуга угла наклона в плоскости пуска + линия горизонта
+    this.elevArc = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x6fe3ff }));
+    this.barrelPivot.add(this.elevArc);
+    this.elevHorizon = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0.0016), new THREE.Vector3(0, 0, 0.0092)]),
+      new THREE.LineBasicMaterial({ color: 0x4a7c9a, transparent: true, opacity: 0.85 })
+    );
+    this.barrelPivot.add(this.elevHorizon);
+    this.elevLabel = this.makeTextSprite('0°', 0.0015, '#bfefff');
+    this.barrelPivot.add(this.elevLabel.sprite);
+
+    // подпись базы — плоская наклейка на поверхности южнее платформы
+    this.baseLabel = this.makeTextSprite('', 0.0038, '#eaf4ff');
+    this.baseLabel.sprite.position.set(0, 0.0018, -0.0122);
+    this.cannonGroup.add(this.baseLabel.sprite);
+  }
+
+  /** Обновление приборов под текущие параметры запуска */
+  private updateGauges(): void {
+    const el = (this.params.elevDeg * Math.PI) / 180;
+    const R = 0.0125;
+    const pts: THREE.Vector3[] = [];
+    const seg = 24;
+    for (let i = 0; i <= seg; i++) {
+      const a = (el * i) / seg;
+      pts.push(new THREE.Vector3(0, Math.sin(a) * R, Math.cos(a) * R));
+    }
+    this.elevArc.geometry.dispose();
+    this.elevArc.geometry = new THREE.BufferGeometry().setFromPoints(pts);
+
+    const mid = el / 2;
+    this.elevLabel.sprite.position.set(0, Math.sin(mid) * R * 1.45, Math.cos(mid) * R * 1.45);
+    this.elevLabel.set(`${this.params.elevDeg.toFixed(1)}°`);
+
+    // сила 0.5…12 км/с -> 1…10 полосок
+    const t = THREE.MathUtils.clamp((this.params.speed - 0.5) / (12 - 0.5), 0, 1);
+    const filled = Math.round(t * 10);
+    this.forceBars.forEach((bar, i) => {
+      const m = bar.material as THREE.MeshBasicMaterial;
+      m.color.set(i < filled ? 0xff9a3c : 0x4a3016);
+      m.opacity = i < filled ? 1 : 0.85;
+    });
+  }
+
   private buildTargetMarker(): void {
+    // освобождаем геометрию/текстуры прошлой цели
+    for (const child of this.targetMarker.children) {
+      const mesh = child as THREE.Mesh;
+      if (mesh.geometry) mesh.geometry.dispose();
+      const mat = mesh.material as THREE.MeshBasicMaterial | undefined;
+      if (mat) {
+        if (mat.map) mat.map.dispose();
+        mat.dispose();
+      }
+    }
     this.targetMarker.clear();
     const { up, east, north } = localFrame(this.target!.lat, this.target!.lon);
     const pos = latLonToVec3(this.target!.lat, this.target!.lon, DISPLAY_R * 1.0005);
@@ -458,6 +621,11 @@ export class Game {
     const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.0009, 0.0009, 0.022, 8), new THREE.MeshBasicMaterial({ color: 0xff4d5e }));
     pin.position.y = 0.011;
     this.targetMarker.add(pin);
+
+    // подпись цели: город (страна), наклейка на поверхности
+    const nameLabel = this.makeTextSprite(`${this.target!.name} (${this.target!.country})`, 0.0038, '#ffd9dd');
+    nameLabel.sprite.position.set(0, 0.0018, -0.0122);
+    this.targetMarker.add(nameLabel.sprite);
 
     this.targetMarker.visible = true;
   }
@@ -499,13 +667,15 @@ export class Game {
     this.cannonGroup.position.copy(pos);
     this.cannonGroup.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(east, up, north));
     this.cannonGroup.visible = true;
+    this.baseLabel.set(origin.name);
 
     this.buildTargetMarker();
     this.params.azDeg = bearingDeg({ lat: origin.lat, lon: origin.lon }, { lat: target.lat, lon: target.lon });
     this.updateCannonOrientation();
 
-    this.controls.target.copy(pos);
-    this.camera.position.copy(pos.clone().addScaledVector(up, AIM_CAM_DIST));
+    const pose = this.aimCameraPose();
+    this.controls.target.copy(pose.target);
+    this.camera.position.copy(pose.pos);
     this.controls.enabled = true;
     this.controls.update();
 
@@ -572,14 +742,15 @@ export class Game {
       const layer = await compositeRegion(zoom, { lat: city.lat, lon: city.lon }, halfSpan, this.onRegionProgress, false);
       releaseTileImages();
       featherTexture(layer.texture, layer.canvas, 260);
-      const radius = DISPLAY_R * (1.0006 + zoom * 0.00002);
+      const radius = DISPLAY_R * (1.0002 + zoom * 0.00001);
       const geo = buildPatchGeometry(radius, layer, halfSpan * 2, halfSpan * 2, { lat: city.lat, lon: city.lon }, 96);
       const mat = new THREE.MeshBasicMaterial({
         map: layer.texture,
         transparent: true,
         depthWrite: false,
         polygonOffset: true,
-        polygonOffsetFactor: -2 - zoom,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
       });
       const mesh = new THREE.Mesh(geo, mat);
       mesh.renderOrder = 2 + zoom;
@@ -620,7 +791,7 @@ export class Game {
     this.deliveryIndex = 0;
     this.deliveryTargets = shuffle(CITIES.filter((c) => c.name !== base.name)).slice(0, count);
     await this.setLocation(base, this.deliveryTargets[0]);
-    this.onMessage?.(`Следующая посылка: ${this.deliveryTargets[0].name}`, 1, this.deliveryTargets.length);
+    this.onMessage?.(`Следующая посылка: ${this.deliveryTargets[0].name} (${this.deliveryTargets[0].country})`, 1, this.deliveryTargets.length);
   }
 
   /** Перейти к следующей посылке или закончить раунд */
@@ -629,6 +800,9 @@ export class Game {
     this.impactMarker.visible = false;
     this.actualTrail.visible = false;
     this.projectile.visible = false;
+    this.missLine.visible = false;
+    this.missLabel.sprite.visible = false;
+    this.deliveryFocus = null;
 
     const next = this.deliveryIndex + 1;
     if (next >= this.deliveryTargets.length) {
@@ -646,7 +820,7 @@ export class Game {
     this.updateCannonOrientation();
     this.updateDetailLevels(true);
     this.setPhase('aim');
-    this.onMessage?.(`Следующая посылка: ${city.name}`, next + 1, this.deliveryTargets.length);
+    this.onMessage?.(`Следующая посылка: ${city.name} (${city.country})`, next + 1, this.deliveryTargets.length);
   }
 
   totalScore(): number {
@@ -687,6 +861,15 @@ export class Game {
     this.aimRay.geometry.setFromPoints([tipPoint, dir.clone().multiplyScalar(0.042)]);
     this.aimRay.visible = this.phase === 'aim';
     if (this.aimRay.parent !== this.cannonGroup) this.cannonGroup.add(this.aimRay);
+
+    // приборы показываем только на наводке
+    const show = this.phase === 'aim';
+    this.gauges.visible = show;
+    this.elevArc.visible = show;
+    this.elevHorizon.visible = show;
+    this.elevLabel.sprite.visible = show;
+    this.baseLabel.sprite.visible = show;
+    this.updateGauges();
   }
 
   // ---------- выстрел ----------
@@ -720,6 +903,7 @@ export class Game {
     this.impactMarker.visible = false;
 
     this.animating = true;
+    this.userOrbitUntil = 0;
     this.setPhase('flight');
   }
 
@@ -786,11 +970,14 @@ export class Game {
       valid: this.result.valid,
     };
     this.rows.push(row);
+    if (this.result.flight.impact) {
+      this.showMissArc(this.result.flight.impact, latLonToVec3(this.target.lat, this.target.lon, 1), this.result.missKm);
+    }
     this.onDelivery?.(row, ideal);
 
     // показываем идеальную дугу ~3.6 с, камера возвращается к базе, затем следующая посылка
     this.setPhase('delivery');
-    this.pendingAdvance = performance.now() + 3600;
+    this.pendingAdvance = performance.now() + 5000;
   }
 
   hideResultVisuals(): void {
@@ -855,13 +1042,36 @@ export class Game {
         paused: this.timeScale === 0,
       });
 
-      // камера-сопровождение
+    // камера-сопровождение: сбоку-сзади от посылки, а не сверху.
+    // Правой кнопкой мыши можно вращать камеру вокруг посылки — пока игрок крутит,
+    // автоподстройка не мешает.
+    const nowMs = performance.now();
+    if (nowMs < this.userOrbitUntil) {
+      const offset = this.camera.position.clone().sub(this.controls.target);
+      this.controls.target.copy(pos);
+      this.camera.position.copy(pos).add(offset);
+      this.controls.update();
+    } else {
       const r = pos.length();
-      const dir = pos.clone().normalize();
-      const desired = pos.clone().addScaledVector(dir, 0.1 + r * 0.3);
+      const up = pos.clone().normalize();
+      const aheadIdx = Math.min(idx + 2, this.flightPoints.length - 1);
+      const vel = this.flightPoints[aheadIdx].clone().sub(pos);
+      if (vel.lengthSq() < 1e-12) vel.copy(up).cross(new THREE.Vector3(1, 0, 0));
+      vel.normalize();
+      const side = new THREE.Vector3().crossVectors(vel, up);
+      if (side.lengthSq() < 1e-9) side.set(1, 0, 0);
+      side.normalize();
+      const d = 0.1 + r * 0.3;
+      const desired = pos
+        .clone()
+        .addScaledVector(side, d * 0.8)
+        .addScaledVector(vel, -d * 0.5)
+        .addScaledVector(up, d * 0.35);
       this.camera.position.lerp(desired, 1 - Math.pow(0.0015, dt));
       this.controls.target.lerp(pos, 1 - Math.pow(0.0015, dt));
       this.camera.lookAt(pos);
+      this.controls.update();
+    }
 
       if (this.flightT >= this.flightEndT) this.finishFlight();
     } else {
@@ -880,15 +1090,90 @@ export class Game {
     this.renderer.render(this.scene, this.camera);
   }
 
+  /** Дуга по большому кругу от точки падения к цели + подпись дистанции */
+  private showMissArc(impact: THREE.Vector3, target: THREE.Vector3, missKm: number): void {
+    const a = impact.clone().normalize();
+    const b = target.clone().normalize();
+    const angle = a.angleTo(b);
+    const pts: THREE.Vector3[] = [];
+    const n = 48;
+    if (angle < 1e-6) {
+      pts.push(a.clone().multiplyScalar(DISPLAY_R * 1.0015));
+    } else {
+      const sa = Math.sin(angle);
+      for (let i = 0; i <= n; i++) {
+        const t = i / n;
+        pts.push(
+          a
+            .clone()
+            .multiplyScalar(Math.sin((1 - t) * angle) / sa)
+            .addScaledVector(b, Math.sin(t * angle) / sa)
+            .normalize()
+            .multiplyScalar(DISPLAY_R * 1.0015)
+        );
+      }
+    }
+    this.missLine.geometry.dispose();
+    this.missLine.geometry = new THREE.BufferGeometry().setFromPoints(pts);
+    this.missLine.computeLineDistances();
+    this.missLine.visible = true;
+
+    this.missLabel.set(isFinite(missKm) ? `промах ${formatKm(missKm)}` : 'посылка потеряна');
+
+    // камера на паузе охватывает и точку падения, и цель
+    const midPoint = a.clone().add(b).normalize();
+    const arcAngle = a.angleTo(b);
+    const camDist = Math.max(0.07, arcAngle * 1.45 + 0.06);
+    const camSide = new THREE.Vector3().crossVectors(midPoint, new THREE.Vector3(0, 1, 0));
+    if (camSide.lengthSq() < 1e-9) camSide.set(1, 0, 0);
+    camSide.normalize();
+    this.deliveryFocus = {
+      pos: midPoint.clone().addScaledVector(camSide, camDist * 0.16).addScaledVector(midPoint, camDist),
+      target: midPoint,
+    };
+
+    const labelPos = pts[Math.floor(pts.length / 2)].clone().normalize().multiplyScalar(DISPLAY_R * 1.004);
+    this.missLabel.sprite.position.copy(labelPos);
+    this.missLabel.sprite.visible = true;
+    // размер подписи подбираем так, чтобы она читалась при текущем удалении камеры
+    const camDistToLabel = Math.max(0.005, this.deliveryFocus ? this.deliveryFocus.pos.distanceTo(labelPos) : 0.05);
+    const labelH = 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * camDistToLabel * 0.045;
+    this.missLabel.sprite.scale.set(labelH * 4, labelH, 1);
+  }
+
+  /** Поза камеры наводки: южнее базы, 45° над горизонтом, взгляд на север */
+  private aimCameraPose(): { pos: THREE.Vector3; target: THREE.Vector3 } {
+    const lat = this.origin ? this.origin.lat : 0;
+    const lon = this.origin ? this.origin.lon : 0;
+    const basePos = latLonToVec3(lat, lon, DISPLAY_R * 1.0005);
+    const { up, east, north } = localFrame(lat, lon);
+    // камера стоит южнее базы и смотрит на север
+    const az = Math.PI;
+    const horiz = north
+      .clone()
+      .multiplyScalar(Math.cos(az))
+      .addScaledVector(east, Math.sin(az));
+    const dir = horiz
+      .multiplyScalar(Math.cos(Math.PI / 4))
+      .addScaledVector(up, Math.sin(Math.PI / 4))
+      .normalize();
+    return { pos: basePos.clone().addScaledVector(dir, AIM_CAM_DIST), target: basePos };
+  }
+
   /** Плавный возврат камеры к базе после доставки */
   private returnCameraToBase(dt: number): void {
+    if (this.deliveryFocus) {
+      const k = 1 - Math.pow(0.03, dt);
+      this.camera.position.lerp(this.deliveryFocus.pos, k);
+      this.controls.target.lerp(this.deliveryFocus.target, k);
+      this.camera.lookAt(this.controls.target);
+      return;
+    }
     if (!this.origin) return;
-    const basePos = latLonToVec3(this.origin.lat, this.origin.lon, DISPLAY_R * 1.0005);
-    const up = basePos.clone().normalize();
-    const toCam = basePos.clone().addScaledVector(up, AIM_CAM_DIST);
+    const pose = this.aimCameraPose();
     const k = 1 - Math.pow(0.03, dt);
-    this.camera.position.lerp(toCam, k);
-    this.controls.target.lerp(basePos, k);
+    this.camera.position.lerp(pose.pos, k);
+    this.controls.target.lerp(pose.target, k);
     this.camera.lookAt(this.controls.target);
   }
 
@@ -918,7 +1203,7 @@ export class Game {
 
   private setPhase(phase: Phase): void {
     this.phase = phase;
-    this.controls.enabled = phase === 'aim' || phase === 'setup';
+    this.controls.enabled = phase === 'aim' || phase === 'setup' || phase === 'flight';
     this.onPhase?.(phase);
   }
 
