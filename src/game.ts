@@ -109,6 +109,7 @@ export class Game {
   /** облака дыма/пыли */
   private bursts: Burst[] = [];
   private rangeRing!: THREE.Line;
+  private rangeLabel!: { sprite: THREE.Sprite; set: (t: string) => void };
   private globeMaterial: THREE.MeshPhongMaterial;
   private detailLevels = new Map<string, Map<number, DetailLevel>>();
   private detailBusy = new Set<string>();
@@ -246,6 +247,10 @@ export class Game {
     this.rangeRing.renderOrder = 12;
     this.rangeRing.visible = false;
     this.scene.add(this.rangeRing);
+
+    this.rangeLabel = this.makeTextSprite('1 км/с', 0.0022, '#8fe3ff');
+    this.rangeLabel.sprite.visible = false;
+    this.scene.add(this.rangeLabel.sprite);
 
     this.actualTrailGeom = new THREE.BufferGeometry();
     this.actualTrail = new THREE.Line(this.actualTrailGeom, new THREE.LineBasicMaterial({ color: 0xffc447 }));
@@ -696,6 +701,7 @@ export class Game {
   private updateRangeRing(): void {
     if (!this.origin) {
       this.rangeRing.visible = false;
+      this.rangeLabel.sprite.visible = false;
       return;
     }
     const el = (this.params.elevDeg * Math.PI) / 180;
@@ -703,6 +709,7 @@ export class Game {
     const rangeKm = (vMs * vMs * Math.sin(2 * el)) / 9.80665 / 1000;
     if (!(rangeKm > 0.5)) {
       this.rangeRing.visible = false;
+      this.rangeLabel.sprite.visible = false;
       return;
     }
     const lat1 = (this.origin.lat * Math.PI) / 180;
@@ -724,6 +731,17 @@ export class Game {
     (this.rangeRing.material as THREE.LineDashedMaterial).needsUpdate = true;
     this.rangeRing.computeLineDistances();
     this.rangeRing.visible = true;
+
+    // подпись у юго-восточной точки кольца, приподнята над грунтом
+    const brgSE = (135 * Math.PI) / 180;
+    const latSE = Math.asin(Math.sin(lat1) * Math.cos(dAng) + Math.cos(lat1) * Math.sin(dAng) * Math.cos(brgSE));
+    const lonSE = lon1 + Math.atan2(
+      Math.sin(brgSE) * Math.sin(dAng) * Math.cos(lat1),
+      Math.cos(dAng) - Math.sin(lat1) * Math.sin(latSE)
+    );
+    this.rangeLabel.set(`1 км/с · ${Math.round(rangeKm)} км`);
+    this.rangeLabel.sprite.position.copy(latLonToVec3((latSE * 180) / Math.PI, (lonSE * 180) / Math.PI, DISPLAY_R * 1.004));
+    this.rangeLabel.sprite.visible = true;
   }
 
   private makeCompassTexture(): THREE.CanvasTexture {
@@ -964,7 +982,7 @@ export class Game {
       })
     );
     compass.rotation.x = -Math.PI / 2; // плоскость на грунт, «верх» текстуры смотрит на север
-    compass.position.set(0, 0.00022, -0.0088); // строго севернее пушки
+    compass.position.set(0, 0.00022, -0.0118); // строго севернее пушки
     compass.renderOrder = 20; // выше патча карты (10), ниже подписей (60)
     this.gauges.add(compass);
 
