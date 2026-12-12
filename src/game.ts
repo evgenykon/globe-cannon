@@ -1583,6 +1583,7 @@ export class Game {
     this.playRate = Math.max(BASE_RATE, shot.flight.tImpact / 25);
 
     this.projectile.visible = true;
+    this.projectile.rotation.set(0, 0, 0);
     this.projectile.position.copy(this.flightPoints[0]);
     this.aimRay.visible = false;
     this.impactMarker.visible = false;
@@ -1750,6 +1751,10 @@ export class Game {
       const t = Math.min(this.flightT, this.flightEndT);
       const { pos, idx, pathKm } = this.sampleAt(t);
       this.projectile.position.copy(pos);
+      // медленное кувыркание посылки в полёте
+      this.projectile.rotation.y += dt * 0.55;
+      this.projectile.rotation.x += dt * 0.32;
+      this.projectile.rotation.z += dt * 0.18;
       // снаряд — маркер постоянного экранного размера, а не 38-километровый шар
       const camDist = this.camera.position.distanceTo(pos);
       this.projectile.visible = true;
