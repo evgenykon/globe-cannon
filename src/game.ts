@@ -29,6 +29,8 @@ import {
 
 const DISPLAY_R = 1;
 const KM = 1 / R_EARTH; // км -> единицы сцены
+/** высота камеры над базой в режиме наводки, единицы сцены (~570 км) */
+const AIM_CAM_DIST = 0.09;
 /** базовая скорость воспроизведения: секунд симуляции на секунду реального времени */
 const BASE_RATE = 100;
 /** доступные множители ускорения времени (0 = пауза) */
@@ -503,7 +505,7 @@ export class Game {
     this.updateCannonOrientation();
 
     this.controls.target.copy(pos);
-    this.camera.position.copy(pos.clone().addScaledVector(up, 0.2));
+    this.camera.position.copy(pos.clone().addScaledVector(up, AIM_CAM_DIST));
     this.controls.enabled = true;
     this.controls.update();
 
@@ -808,7 +810,7 @@ export class Game {
     const pos = latLonToVec3(this.origin.lat, this.origin.lon, DISPLAY_R * 1.0005);
     const { up } = localFrame(this.origin.lat, this.origin.lon);
     this.controls.target.copy(pos);
-    this.camera.position.copy(pos.clone().addScaledVector(up, 0.2));
+    this.camera.position.copy(pos.clone().addScaledVector(up, AIM_CAM_DIST));
     this.controls.update();
     this.aimRay.visible = true;
     this.setPhase('aim');
@@ -883,7 +885,7 @@ export class Game {
     if (!this.origin) return;
     const basePos = latLonToVec3(this.origin.lat, this.origin.lon, DISPLAY_R * 1.0005);
     const up = basePos.clone().normalize();
-    const toCam = basePos.clone().addScaledVector(up, 0.2);
+    const toCam = basePos.clone().addScaledVector(up, AIM_CAM_DIST);
     const k = 1 - Math.pow(0.03, dt);
     this.camera.position.lerp(toCam, k);
     this.controls.target.lerp(basePos, k);
