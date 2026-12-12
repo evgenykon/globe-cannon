@@ -290,3 +290,22 @@ table.cmp td:last-child { color: var(--accent2); }
 .sw.orange { background: var(--accent2); }
 .sw.green { background: var(--green); }
 .result-actions { display: flex; gap: 10px; margin-top: 16px; }
+
+/* ---------- ускорение времени ---------- */
+.ts-row { display: flex; gap: 4px; margin-top: 11px; }
+.ts-btn {
+  flex: 1;
+  padding: 5px 0;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 5px;
+  border: 1px solid var(--panel-brd);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--muted);
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+.ts-btn:hover { color: var(--fg); border-color: rgba(63, 216, 255, 0.5); }
+.ts-btn.active { background: rgba(63, 216, 255, 0.18); border-color: var(--accent); color: var(--accent); }
+.fl-line b.over { color: var(--red); }
+.score.invalid { font-size: 30px; color: var(--red); letter-spacing: 1px; }

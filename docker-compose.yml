@@ -1,13 +1,18 @@
 services:
   dev:
-    image: oven/bun:1
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
     working_dir: /app
-    command: sh -c "bun install --no-progress && bun run dev --host 0.0.0.0 --port 5173"
     volumes:
-      - ./:/app
-      - node_modules:/app/node_modules
+      - ./src:/app/src
+      - ./index.html:/app/index.html
+      - ./vite.config.ts:/app/vite.config.ts
+      - ./tsconfig.json:/app/tsconfig.json
+      - ./package.json:/app/package.json
     ports:
       - '5180:5173'
+    command: bun run dev --host 0.0.0.0 --port 5173
 
   prod:
     profiles: ['prod']
@@ -16,6 +21,3 @@ services:
       dockerfile: Dockerfile
     ports:
       - '5181:80'
-
-volumes:
-  node_modules:

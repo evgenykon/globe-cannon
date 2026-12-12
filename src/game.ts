@@ -2,18 +2,48 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { R_EARTH, bearingDeg, distanceKm, latLonToVec3, localFrame, type LatLon } from './geo';
 import type { City } from './cities';
-import { compositeRegion, compositeWorld, buildGlobeGeometry, buildPatchGeometry, featherTexture, ATTRIBUTION, type TileLayer, type ProgressInfo } from './imagery';
-import { simulateShot, solveIdeal, scoreForMiss, gradeForScore, type ShotParams, type ShotResult } from './ballistics';
+import {
+  compositeRegion,
+  compositeWorld,
+  buildGlobeGeometry,
+  buildPatchGeometry,
+  featherTexture,
+  ATTRIBUTION,
+  type TileLayer,
+  type ProgressInfo,
+} from './imagery';
+import {
+  simulateShot,
+  solveIdeal,
+  scoreForMiss,
+  gradeForScore,
+  outcomeLabel,
+  MAX_PATH_KM,
+  MOON_DIST_KM,
+  MOON_RADIUS_KM,
+  type ShotParams,
+  type ShotResult,
+} from './ballistics';
 
 const DISPLAY_R = 1;
 const KM = 1 / R_EARTH; // км -> единицы сцены
+/** базовая скорость воспроизведения: секунд симуляции на секунду реального времени */
+const BASE_RATE = 100;
+/** доступные множители ускорения времени (0 = пауза) */
+export const TIME_SCALES = [0, 1, 2, 4, 8, 10];
+/** направление на Луну в сцене */
+const MOON_DIR = new THREE.Vector3(0.62, 0.22, -0.75).normalize();
+const MOON_POS_KM = MOON_DIR.clone().multiplyScalar(MOON_DIST_KM);
 
 export type Phase = 'loading' | 'setup' | 'aim' | 'flight' | 'result';
 
 export interface FlightHud {
   t: number;
   altKm: number;
-  distKm: number;
+  distTargetKm: number;
+  pathKm: number;
+  toMoonKm: number;
+  paused: boolean;
 }
 
 export class Game {
@@ -31,6 +61,7 @@ export class Game {
   private aimRay: THREE.Line;
   private targetMarker = new THREE.Group();
   private impactMarker = new THREE.Group();
+  private moonMesh: THREE.Mesh;
 
   private projectile: THREE.Mesh;
   private actualTrail: THREE.Line;
@@ -43,21 +74,22 @@ export class Game {
   private result: ShotResult | null = null;
 
   phase: Phase = 'loading';
+  timeScale = 1;
   private clock = new THREE.Clock();
 
-  // анимация полёта
   private flightPoints: THREE.Vector3[] = [];
   private flightTimes: number[] = [];
+  private flightPaths: number[] = [];
   private flightT = 0;
-  private flightDuration = 14;
+  private flightEndT = 0;
+  private playRate = BASE_RATE;
   private animating = false;
-  private impactTime = 0;
 
   onPhase?: (phase: Phase) => void;
   onWorldProgress?: (info: ProgressInfo) => void;
   onRegionProgress?: (info: ProgressInfo) => void;
   onFlight?: (hud: FlightHud) => void;
-  onResult?: (r: ShotResult, ideal: ShotResult) => void;
+  onResult?: (result: ShotResult, ideal: ShotResult) => void;
   onError?: (msg: string) => void;
 
   constructor(private container: HTMLElement) {
@@ -68,7 +100,7 @@ export class Game {
     this.renderer.toneMappingExposure = 1.05;
     container.appendChild(this.renderer.domElement);
 
-    this.camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.005, 100);
+    this.camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.005, 800);
     this.camera.position.set(0, 0.6, 2.2);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -77,7 +109,7 @@ export class Game {
     this.controls.rotateSpeed = 0.55;
     this.controls.zoomSpeed = 0.8;
     this.controls.minDistance = 0.02;
-    this.controls.maxDistance = 6;
+    this.controls.maxDistance = 140;
 
     this.scene.background = new THREE.Color(0x05070d);
     this.addLights();
@@ -86,6 +118,14 @@ export class Game {
     this.globeMaterial = new THREE.MeshPhongMaterial({ color: 0x1b3b52, shininess: 2, specular: 0x111111 });
     this.buildGlobe(null);
     this.addAtmosphere();
+
+    // Луна
+    this.moonMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(MOON_RADIUS_KM * KM, 64, 48),
+      new THREE.MeshStandardMaterial({ map: this.makeMoonTexture(), roughness: 1, metalness: 0 })
+    );
+    this.moonMesh.position.copy(MOON_DIR).multiplyScalar(MOON_DIST_KM * KM);
+    this.scene.add(this.moonMesh);
 
     this.aimRay = this.makeLine(0x35e0ff, 0.9);
     this.aimRay.visible = false;
@@ -98,10 +138,7 @@ export class Game {
     this.idealLine.visible = false;
     this.scene.add(this.idealLine);
 
-    this.projectile = new THREE.Mesh(
-      new THREE.SphereGeometry(0.006, 16, 12),
-      new THREE.MeshBasicMaterial({ color: 0xffd479 })
-    );
+    this.projectile = new THREE.Mesh(new THREE.SphereGeometry(0.006, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffd479 }));
     this.projectile.visible = false;
     const glow = new THREE.Mesh(
       new THREE.SphereGeometry(0.013, 16, 12),
@@ -127,26 +164,83 @@ export class Game {
 
   private addLights(): void {
     const sun = new THREE.DirectionalLight(0xfff5e8, 2.4);
-    sun.position.set(5, 2.2, 3.5);
+    sun.position.set(60, 30, 45);
     this.scene.add(sun);
-    this.scene.add(new THREE.AmbientLight(0x9bb6cc, 1.15));
+    this.scene.add(new THREE.AmbientLight(0x9bb6cc, 1.1));
     const rim = new THREE.DirectionalLight(0x3d6fbf, 0.6);
     rim.position.set(-4, -1, -3);
     this.scene.add(rim);
   }
 
   private addStars(): void {
-    const count = 3500;
+    const count = 5000;
     const pos = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
-      const v = new THREE.Vector3().randomDirection().multiplyScalar(30 + Math.random() * 25);
+      const v = new THREE.Vector3().randomDirection().multiplyScalar(90 + Math.random() * 120);
       pos.set([v.x, v.y, v.z], i * 3);
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     this.scene.add(
-      new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xdfe9ff, size: 0.09, sizeAttenuation: true, transparent: true, opacity: 0.85 }))
+      new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xdfe9ff, size: 0.35, sizeAttenuation: true, transparent: true, opacity: 0.85 }))
     );
+  }
+
+  /** Процедурная текстура Луны: моря и кратеры (без внешних ассетов) */
+  private makeMoonTexture(): THREE.CanvasTexture {
+    const w = 1024;
+    const h = 512;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d')!;
+    let seed = 1337;
+    const rnd = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    ctx.fillStyle = '#b7b3ad';
+    ctx.fillRect(0, 0, w, h);
+
+    // тёмные «моря»
+    for (let i = 0; i < 26; i++) {
+      const x = rnd() * w;
+      const y = 60 + rnd() * (h - 120);
+      const r = 40 + rnd() * 130;
+      const g = ctx.createRadialGradient(x, y, r * 0.1, x, y, r);
+      g.addColorStop(0, 'rgba(96,94,92,0.75)');
+      g.addColorStop(1, 'rgba(96,94,92,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // кратеры: тёмная внутренность + светлый обод
+    for (let i = 0; i < 520; i++) {
+      const x = rnd() * w;
+      const y = rnd() * h;
+      const r = 1.5 + Math.pow(rnd(), 3) * 26;
+      const g = ctx.createRadialGradient(x, y, r * 0.2, x, y, r);
+      g.addColorStop(0, `rgba(66,64,62,${0.28 + rnd() * 0.22})`);
+      g.addColorStop(0.75, `rgba(84,82,79,${0.20 + rnd() * 0.16})`);
+      g.addColorStop(1, 'rgba(96,94,91,0.02)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(x - r * 0.12, y - r * 0.12, r * 0.98, Math.PI * 0.15, Math.PI * 1.15);
+      ctx.strokeStyle = `rgba(224,221,214,${0.30 + rnd() * 0.3})`;
+      ctx.lineWidth = Math.max(0.5, r * 0.13);
+      ctx.stroke();
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return tex;
   }
 
   private addAtmosphere(): void {
@@ -236,9 +330,8 @@ export class Game {
     this.targetMarker.clear();
     const { up, east, north } = localFrame(this.target!.lat, this.target!.lon);
     const pos = latLonToVec3(this.target!.lat, this.target!.lon, DISPLAY_R * 1.0005);
-    const basis = new THREE.Matrix4().makeBasis(east, up, north);
     this.targetMarker.position.copy(pos);
-    this.targetMarker.quaternion.setFromRotationMatrix(basis);
+    this.targetMarker.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(east, up, north));
 
     const ring = new THREE.Mesh(
       new THREE.TorusGeometry(0.0125, 0.0014, 8, 40),
@@ -280,6 +373,7 @@ export class Game {
     this.origin = origin;
     this.target = target;
     this.result = null;
+    this.timeScale = 1;
 
     this.hideResultVisuals();
 
@@ -293,7 +387,6 @@ export class Game {
     this.params.azDeg = bearingDeg({ lat: origin.lat, lon: origin.lon }, { lat: target.lat, lon: target.lon });
     this.updateCannonOrientation();
 
-    // камера на позицию
     this.controls.target.copy(pos);
     this.camera.position.copy(pos.clone().addScaledVector(up, 0.16));
     this.controls.enabled = true;
@@ -301,10 +394,7 @@ export class Game {
 
     this.setPhase('aim');
 
-    await Promise.all([
-      this.addDetailPatch(origin),
-      this.addDetailPatch(target),
-    ]);
+    await Promise.all([this.addDetailPatch(origin), this.addDetailPatch(target)]);
   }
 
   private async addDetailPatch(city: City): Promise<void> {
@@ -345,18 +435,20 @@ export class Game {
     this.updateCannonOrientation();
   }
 
+  setTimeScale(scale: number): void {
+    this.timeScale = scale;
+  }
+
   private updateCannonOrientation(): void {
     const el = (this.params.elevDeg * Math.PI) / 180;
     const az = (this.params.azDeg * Math.PI) / 180;
-    // в локальной рамке пушки: X = east, Y = up, Z = north
+    // локальная рамка пушки: X = east, Y = up, Z = north
     const dir = new THREE.Vector3(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)).normalize();
     this.barrelPivot.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
 
-    const muzzleLocal = dir.clone().multiplyScalar(0.016);
-    const points = [muzzleLocal, dir.clone().multiplyScalar(0.10)];
-    this.aimRay.geometry.setFromPoints(points);
+    this.aimRay.geometry.setFromPoints([dir.clone().multiplyScalar(0.016), dir.clone().multiplyScalar(0.1)]);
     this.aimRay.visible = this.phase === 'aim';
-    this.cannonGroup.add(this.aimRay);
+    if (this.aimRay.parent !== this.cannonGroup) this.cannonGroup.add(this.aimRay);
   }
 
   // ---------- выстрел ----------
@@ -368,25 +460,27 @@ export class Game {
     const originLL: LatLon = { lat: this.origin.lat, lon: this.origin.lon };
     const targetLL: LatLon = { lat: this.target.lat, lon: this.target.lon };
 
-    const shot = simulateShot(originLL, targetLL, { ...this.params }, 'full');
+    const shot = simulateShot(originLL, targetLL, { ...this.params }, 'full', MOON_POS_KM);
     this.result = shot;
-
-    this.actualTrailGeom.setFromPoints(shot.flight.points.map((p) => p.clone().multiplyScalar(KM)));
-    this.actualTrail.visible = true;
-    this.actualTrailGeom.setDrawRange(0, 1);
 
     this.flightPoints = shot.flight.points.map((p) => p.clone().multiplyScalar(KM));
     this.flightTimes = shot.flight.times;
+    this.flightPaths = shot.flight.paths;
+
+    this.actualTrailGeom.setFromPoints(this.flightPoints);
+    this.actualTrail.visible = true;
+    this.actualTrailGeom.setDrawRange(0, 1);
+
     this.flightT = 0;
-    this.impactTime = shot.flight.tImpact;
+    this.flightEndT = shot.flight.tImpact;
+    // подгоняем скорость воспроизведения: любой полёт проигрывается за ~25 с при ×1
+    this.playRate = Math.max(BASE_RATE, shot.flight.tImpact / 25);
 
     this.projectile.visible = true;
     this.projectile.position.copy(this.flightPoints[0]);
     this.aimRay.visible = false;
     this.impactMarker.visible = false;
 
-    // длительность анимации: ~14 с независимо от времени полёта
-    this.flightDuration = THREE.MathUtils.clamp(this.impactTime / 90, 8, 20);
     this.animating = true;
     this.setPhase('flight');
   }
@@ -396,7 +490,7 @@ export class Game {
     this.projectile.visible = false;
     if (!this.result || !this.target || !this.origin) return;
 
-    // идеальная траектория
+    // идеальная баллистика
     const ideal = solveIdeal(
       { lat: this.origin.lat, lon: this.origin.lon },
       { lat: this.target.lat, lon: this.target.lon },
@@ -404,22 +498,24 @@ export class Game {
     );
 
     if (ideal.flight.points.length > 1) {
-      const geo = new THREE.BufferGeometry().setFromPoints(ideal.flight.points.map((p) => p.clone().multiplyScalar(KM)));
       this.idealLine.geometry.dispose();
-      this.idealLine.geometry = geo;
-      const dashed = new THREE.LineDashedMaterial({ color: 0x64f0a0, dashSize: 0.006, gapSize: 0.004, transparent: true, opacity: 0.9 });
-      this.idealLine.material = dashed;
+      this.idealLine.geometry = new THREE.BufferGeometry().setFromPoints(ideal.flight.points.map((p) => p.clone().multiplyScalar(KM)));
+      this.idealLine.material = new THREE.LineDashedMaterial({
+        color: 0x64f0a0,
+        dashSize: 0.006,
+        gapSize: 0.004,
+        transparent: true,
+        opacity: 0.9,
+      });
       this.idealLine.computeLineDistances();
       this.idealLine.visible = true;
     }
 
     // точка падения
-    if (this.result.flight.impact) {
-      const p = this.result.flight.impact.clone().multiplyScalar(KM);
-      const { up } = localFrame(0, 0);
-      void up;
-      const ll = this.result.flight.impactLatLon!;
+    if (this.result.flight.impact && this.result.flight.impactLatLon) {
+      const ll = this.result.flight.impactLatLon;
       const frame = localFrame(ll.lat, ll.lon);
+      const p = this.result.flight.impact.clone().multiplyScalar(KM);
       this.impactMarker.clear();
       this.impactMarker.position.copy(p.clone().multiplyScalar(1.0002));
       this.impactMarker.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(frame.east, frame.up, frame.north));
@@ -436,18 +532,46 @@ export class Game {
       burst.rotation.x = -Math.PI / 2;
       this.impactMarker.add(burst);
       this.impactMarker.visible = true;
+    } else if (this.result.flight.outcome === 'moon') {
+      // финальная камера — у Луны
+      const moonPos = this.moonMesh.position;
+      this.controls.target.copy(moonPos);
+      this.camera.position.copy(moonPos.clone().add(new THREE.Vector3(0, 0.8, 0.9)));
+      this.controls.update();
+    } else {
+      // снаряд ушёл: отдаляемся, показываем Землю целиком
+      this.controls.target.set(0, 0, 0);
+      this.camera.position.set(0, 0.8, 5.2);
+      this.controls.update();
     }
 
     this.setPhase('result');
     this.onResult?.(this.result, ideal);
   }
 
-  private hideResultVisuals(): void {
+  hideResultVisuals(): void {
     this.actualTrail.visible = false;
     this.idealLine.visible = false;
     this.impactMarker.visible = false;
     this.projectile.visible = false;
     this.clearPatches();
+  }
+
+  /** Вернуться к наводке с той же позицией (кнопка «Ещё залп») */
+  resetToAim(): void {
+    if (!this.origin) return;
+    this.hideResultVisuals();
+    this.result = null;
+    this.timeScale = 1;
+    const pos = latLonToVec3(this.origin.lat, this.origin.lon, DISPLAY_R * 1.0005);
+    const { up } = localFrame(this.origin.lat, this.origin.lon);
+    this.controls.target.copy(pos);
+    this.camera.position.copy(pos.clone().addScaledVector(up, 0.16));
+    this.controls.update();
+    this.aimRay.visible = true;
+    this.setPhase('aim');
+    void this.addDetailPatch(this.origin);
+    if (this.target) void this.addDetailPatch(this.target);
   }
 
   // ---------- цикл ----------
@@ -456,33 +580,36 @@ export class Game {
     const dt = Math.min(this.clock.getDelta(), 0.1);
 
     if (this.animating) {
-      this.flightT += (this.impactTime / this.flightDuration) * dt;
-      const t = Math.min(this.flightT, this.impactTime);
-      const { pos, idx } = this.sampleAt(t);
+      if (this.timeScale > 0) {
+        this.flightT += dt * this.playRate * this.timeScale;
+      }
+      const t = Math.min(this.flightT, this.flightEndT);
+      const { pos, idx, pathKm } = this.sampleAt(t);
       this.projectile.position.copy(pos);
       this.actualTrailGeom.setDrawRange(0, Math.max(2, idx + 1));
 
-      const alt = Math.max(0, pos.length() - DISPLAY_R) * R_EARTH;
-      const dist =
-        this.target && this.origin
-          ? distanceKm({ lat: this.origin.lat, lon: this.origin.lon }, { lat: this.target.lat, lon: this.target.lon })
-          : 0;
-      void dist;
-      if (this.target) {
-        const targetVec = latLonToVec3(this.target.lat, this.target.lon, DISPLAY_R);
-        const remaining = pos.distanceTo(targetVec) * R_EARTH;
-        this.onFlight?.({ t, altKm: alt, distKm: remaining });
-      }
+      const altKm = Math.max(0, pos.length() - DISPLAY_R) * R_EARTH;
+      const distTargetKm = this.target
+        ? pos.distanceTo(latLonToVec3(this.target.lat, this.target.lon, DISPLAY_R)) * R_EARTH
+        : 0;
+      this.onFlight?.({
+        t,
+        altKm,
+        distTargetKm,
+        pathKm,
+        toMoonKm: pos.distanceTo(this.moonMesh.position) * R_EARTH,
+        paused: this.timeScale === 0,
+      });
 
       // камера-сопровождение
       const r = pos.length();
       const dir = pos.clone().normalize();
-      const desired = pos.clone().addScaledVector(dir, 0.1 + r * 0.28);
-      this.camera.position.lerp(desired, 1 - Math.pow(0.001, dt));
-      this.controls.target.lerp(pos, 1 - Math.pow(0.001, dt));
+      const desired = pos.clone().addScaledVector(dir, 0.1 + r * 0.3);
+      this.camera.position.lerp(desired, 1 - Math.pow(0.0015, dt));
+      this.controls.target.lerp(pos, 1 - Math.pow(0.0015, dt));
       this.camera.lookAt(pos);
 
-      if (t >= this.impactTime) this.finishFlight();
+      if (this.flightT >= this.flightEndT) this.finishFlight();
     } else {
       this.controls.update();
     }
@@ -490,10 +617,10 @@ export class Game {
     this.renderer.render(this.scene, this.camera);
   }
 
-  private sampleAt(t: number): { pos: THREE.Vector3; idx: number } {
+  private sampleAt(t: number): { pos: THREE.Vector3; idx: number; pathKm: number } {
     const times = this.flightTimes;
     const pts = this.flightPoints;
-    if (pts.length < 2) return { pos: pts[0] ?? new THREE.Vector3(DISPLAY_R, 0, 0), idx: 0 };
+    if (pts.length < 2) return { pos: pts[0] ?? new THREE.Vector3(DISPLAY_R, 0, 0), idx: 0, pathKm: 0 };
     let lo = 0;
     let hi = times.length - 1;
     while (lo < hi - 1) {
@@ -504,7 +631,14 @@ export class Game {
     const t0 = times[lo];
     const t1 = times[hi] ?? t0 + 1;
     const f = t1 > t0 ? (t - t0) / (t1 - t0) : 0;
-    return { pos: pts[lo].clone().lerp(pts[hi] ?? pts[lo], THREE.MathUtils.clamp(f, 0, 1)), idx: lo };
+    const fc = THREE.MathUtils.clamp(f, 0, 1);
+    const p0 = this.flightPaths[lo] ?? 0;
+    const p1 = this.flightPaths[hi] ?? p0;
+    return {
+      pos: pts[lo].clone().lerp(pts[hi] ?? pts[lo], fc),
+      idx: lo,
+      pathKm: p0 + (p1 - p0) * fc,
+    };
   }
 
   private setPhase(phase: Phase): void {
@@ -521,26 +655,36 @@ export class Game {
     this.renderer.setSize(w, h);
   }
 
-  // помощники для UI
+  // ---------- для UI ----------
+
   getOrigin(): City | null {
     return this.origin;
   }
+
   getTarget(): City | null {
     return this.target;
   }
+
   getInfo() {
     if (!this.origin || !this.target) return null;
     return {
       distanceKm: distanceKm({ lat: this.origin.lat, lon: this.origin.lon }, { lat: this.target.lat, lon: this.target.lon }),
       bearingDeg: bearingDeg({ lat: this.origin.lat, lon: this.origin.lon }, { lat: this.target.lat, lon: this.target.lon }),
       attribution: ATTRIBUTION,
+      maxPathKm: MAX_PATH_KM,
     };
   }
+
   getResult(): ShotResult | null {
     return this.result;
   }
-  score(missKm: number): { score: number; grade: { title: string; note: string } } {
+
+  score(missKm: number) {
     const score = scoreForMiss(missKm);
     return { score, grade: gradeForScore(score) };
+  }
+
+  describeOutcome(result: ShotResult) {
+    return outcomeLabel(result.flight.outcome);
   }
 }
