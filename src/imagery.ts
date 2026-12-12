@@ -256,7 +256,8 @@ export function buildPatchGeometry(
       const b = a + 1;
       const c = a + segs + 1;
       const d = c + 1;
-      indices.push(a, b, c, b, d, c);
+      // широта здесь растёт с j (в отличие от глобуса), поэтому обход обратный — наружу
+      indices.push(a, c, b, b, c, d);
     }
   }
   const geo = new THREE.BufferGeometry();
@@ -267,27 +268,30 @@ export function buildPatchGeometry(
   return geo;
 }
 
-/** Растушёвка краёв текстуры патча, чтобы не было видно шва */
+/** Растушёвка краёв текстуры патча: радиальная маска, без прямых швов */
 export function featherTexture(texture: THREE.CanvasTexture, canvas: HTMLCanvasElement, featherPx = 64): void {
+  const w = canvas.width;
+  const h = canvas.height;
+  const mask = document.createElement('canvas');
+  mask.width = w;
+  mask.height = h;
+  const m = mask.getContext('2d')!;
+  const cx = w / 2;
+  const cy = h / 2;
+  const R = Math.min(w, h) / 2;
+  const inner = Math.max(0.05, 1 - featherPx / R);
+  const g = m.createRadialGradient(cx, cy, R * inner, cx, cy, R);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  m.fillStyle = g;
+  m.beginPath();
+  m.arc(cx, cy, R, 0, Math.PI * 2);
+  m.fill();
+
   const ctx = canvas.getContext('2d')!;
   ctx.save();
   ctx.globalCompositeOperation = 'destination-in';
-  const w = canvas.width;
-  const h = canvas.height;
-  const grad = (x0: number, y0: number, x1: number, y1: number) => {
-    const g = ctx.createLinearGradient(x0, y0, x1, y1);
-    g.addColorStop(0, 'rgba(0,0,0,0)');
-    g.addColorStop(1, 'rgba(0,0,0,1)');
-    return g;
-  };
-  ctx.fillStyle = grad(0, 0, featherPx, 0);
-  ctx.fillRect(0, 0, featherPx, h);
-  ctx.fillStyle = grad(w, 0, w - featherPx, 0);
-  ctx.fillRect(w - featherPx, 0, featherPx, h);
-  ctx.fillStyle = grad(0, 0, 0, featherPx);
-  ctx.fillRect(0, 0, w, featherPx);
-  ctx.fillStyle = grad(0, h, 0, h - featherPx);
-  ctx.fillRect(0, h - featherPx, w, featherPx);
+  ctx.drawImage(mask, 0, 0);
   ctx.restore();
   texture.needsUpdate = true;
 }

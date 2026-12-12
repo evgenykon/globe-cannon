@@ -38,6 +38,13 @@ const MOON_POS_KM = MOON_DIR.clone().multiplyScalar(MOON_DIST_KM);
 
 export type Phase = 'loading' | 'setup' | 'aim' | 'flight' | 'result';
 
+/** Один загруженный уровень детализации у города */
+interface DetailLevel {
+  mesh: THREE.Mesh;
+  zoom: number;
+  usedAt: number;
+}
+
 export interface FlightHud {
   t: number;
   altKm: number;
@@ -55,7 +62,9 @@ export class Game {
 
   private globeMesh: THREE.Mesh | null = null;
   private globeMaterial: THREE.MeshPhongMaterial;
-  private patches: THREE.Mesh[] = [];
+  private detailLevels = new Map<string, Map<number, DetailLevel>>();
+  private detailBusy = new Set<string>();
+  private lastDetailScan = 0;
 
   private cannonGroup = new THREE.Group();
   private barrelPivot = new THREE.Group();
@@ -469,45 +478,105 @@ export class Game {
 
     this.setPhase('aim');
 
-    await Promise.all([this.addDetailPatch(origin), this.addDetailPatch(target)]);
+    this.updateDetailLevels(true);
   }
 
-  private async addDetailPatch(city: City): Promise<void> {
-    // два уровня: обзорный (±9°, зум 6) и детальный (±1.1°, зум 9)
-    await this.addPatchLayer(city, 6, 9, DISPLAY_R * 1.0005, 2);
-    await this.addPatchLayer(city, 9, 1.1, DISPLAY_R * 1.0012, 3);
+  private clearPatches(): void {
+    for (const levels of this.detailLevels.values()) {
+      for (const lv of levels.values()) {
+        this.scene.remove(lv.mesh);
+        lv.mesh.geometry.dispose();
+        (lv.mesh.material as THREE.Material).dispose();
+      }
+    }
+    this.detailLevels.clear();
   }
 
-  private async addPatchLayer(city: City, z: number, halfSpanDeg: number, radius: number, order: number): Promise<void> {
+  /** Зум тайлов, при котором пиксель карты ≈ пикселю экрана (чем ближе камера, тем детальнее) */
+  private desiredZoom(lat: number, camDist: number): number {
+    const h = this.renderer.domElement.clientHeight || 600;
+    const cosLat = Math.max(0.15, Math.cos((lat * Math.PI) / 180));
+    const raw = Math.log2((0.0395 * cosLat * h) / Math.max(camDist, 0.002));
+    return THREE.MathUtils.clamp(Math.round(raw), 4, 13);
+  }
+
+  /** Подобрать уровень детализации под масштаб (LOD) */
+  private updateDetailLevels(force = false): void {
+    const now = performance.now();
+    if (!force && now - this.lastDetailScan < 300) return;
+    this.lastDetailScan = now;
+    for (const city of [this.origin, this.target]) {
+      if (!city) continue;
+      const dist = this.camera.position.distanceTo(latLonToVec3(city.lat, city.lon, DISPLAY_R));
+      if (dist > 0.9) {
+        this.setCityPatchVisible(city, false);
+        continue;
+      }
+      this.setCityPatchVisible(city, true);
+      void this.ensurePatch(city, this.desiredZoom(city.lat, dist));
+    }
+  }
+
+  private async ensurePatch(city: City, zoom: number): Promise<void> {
+    let levels = this.detailLevels.get(city.name);
+    if (!levels) {
+      levels = new Map<number, DetailLevel>();
+      this.detailLevels.set(city.name, levels);
+    }
+    const hit = levels.get(zoom);
+    if (hit) {
+      hit.usedAt = performance.now();
+      hit.mesh.visible = true;
+      this.pruneCity(city);
+      return;
+    }
+    const busyKey = `${city.name}:${zoom}`;
+    if (this.detailBusy.has(busyKey)) return;
+    this.detailBusy.add(busyKey);
     try {
-      const layer = await compositeRegion(z, { lat: city.lat, lon: city.lon }, halfSpanDeg, this.onRegionProgress, false);
+      // ~4 тайла по стороне независимо от зума: канвас не больше 1280px
+      const halfSpan = 720 / Math.pow(2, zoom);
+      const layer = await compositeRegion(zoom, { lat: city.lat, lon: city.lon }, halfSpan, this.onRegionProgress, false);
       releaseTileImages();
-      featherTexture(layer.texture, layer.canvas, 90);
-      const span = halfSpanDeg * 2;
-      const geo = buildPatchGeometry(radius, layer, span, span, { lat: city.lat, lon: city.lon }, 96);
+      featherTexture(layer.texture, layer.canvas, 260);
+      const radius = DISPLAY_R * (1.0006 + zoom * 0.00002);
+      const geo = buildPatchGeometry(radius, layer, halfSpan * 2, halfSpan * 2, { lat: city.lat, lon: city.lon }, 96);
       const mat = new THREE.MeshBasicMaterial({
         map: layer.texture,
         transparent: true,
         depthWrite: false,
         polygonOffset: true,
-        polygonOffsetFactor: -2 - order,
+        polygonOffsetFactor: -2 - zoom,
       });
       const mesh = new THREE.Mesh(geo, mat);
-      mesh.renderOrder = order;
+      mesh.renderOrder = 2 + zoom;
       this.scene.add(mesh);
-      this.patches.push(mesh);
+      levels.set(zoom, { mesh, zoom, usedAt: performance.now() });
+      this.pruneCity(city);
     } catch (e) {
-      console.warn('detail patch failed', city.name, z, e);
+      console.warn('detail patch failed', city.name, zoom, e);
+    } finally {
+      this.detailBusy.delete(busyKey);
     }
   }
 
-  private clearPatches(): void {
-    for (const p of this.patches) {
-      this.scene.remove(p);
-      p.geometry.dispose();
-      (p.material as THREE.Material).dispose();
+  /** держим не больше двух уровней на город, остальное выгружаем */
+  private pruneCity(city: City): void {
+    const levels = this.detailLevels.get(city.name);
+    if (!levels) return;
+    const sorted = [...levels.values()].sort((a, b) => b.usedAt - a.usedAt);
+    for (const lv of sorted.slice(2)) {
+      this.scene.remove(lv.mesh);
+      lv.mesh.geometry.dispose();
+      (lv.mesh.material as THREE.Material).dispose();
+      levels.delete(lv.zoom);
     }
-    this.patches = [];
+  }
+
+  private setCityPatchVisible(city: City, visible: boolean): void {
+    const levels = this.detailLevels.get(city.name);
+    if (!levels) return;
+    for (const lv of levels.values()) lv.mesh.visible = visible;
   }
 
   // ---------- наведение ----------
@@ -661,8 +730,7 @@ export class Game {
     this.controls.update();
     this.aimRay.visible = true;
     this.setPhase('aim');
-    void this.addDetailPatch(this.origin);
-    if (this.target) void this.addDetailPatch(this.target);
+    this.updateDetailLevels(true);
   }
 
   // ---------- цикл ----------
@@ -676,6 +744,7 @@ export class Game {
       this.fillLight.target.position.copy(this.controls.target);
       this.fillLight.target.updateMatrixWorld();
     }
+    this.updateDetailLevels();
 
     if (this.animating) {
       if (this.timeScale > 0) {
