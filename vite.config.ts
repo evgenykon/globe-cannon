@@ -1,6 +1,8 @@
 import { defineConfig } from 'vite';
 
 export default defineConfig({
+  // относительные пути: одинаково работает и в Docker, и на GitHub Pages (/repo/)
+  base: './',
   server: {
     host: '0.0.0.0',
     port: 5173,
