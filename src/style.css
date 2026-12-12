@@ -125,13 +125,13 @@ input[type='number'] {
   padding: 12px;
   border: none;
   border-radius: 8px;
-  background: linear-gradient(135deg, #ff8a3d, #ff4d5e);
-  color: #150305;
+  background: linear-gradient(135deg, #4fe0ff, #2f8dff);
+  color: #02131c;
   font-size: 15px;
   font-weight: 800;
-  letter-spacing: 3px;
+  letter-spacing: 2px;
   cursor: pointer;
-  box-shadow: 0 6px 26px rgba(255, 90, 80, 0.35);
+  box-shadow: 0 6px 26px rgba(63, 216, 255, 0.32);
   transition: transform 0.12s ease, filter 0.12s ease;
 }
 .fire:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.08); }
@@ -324,3 +324,81 @@ table.cmp td:last-child { color: var(--accent2); }
 .ts-btn.active { background: rgba(63, 216, 255, 0.18); border-color: var(--accent); color: var(--accent); }
 .fl-line b.over { color: var(--red); }
 .score.invalid { font-size: 30px; color: var(--red); letter-spacing: 1px; }
+
+/* ---------- сообщение о следующей посылке ---------- */
+.banner {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 18px;
+  background: rgba(9, 16, 26, 0.9);
+  border: 1px solid rgba(63, 216, 255, 0.45);
+  border-radius: 999px;
+  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.5), 0 0 24px rgba(63, 216, 255, 0.12);
+  backdrop-filter: blur(12px);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.banner .b-ico { font-size: 16px; }
+.banner .b-text { font-weight: 600; }
+.banner .b-count { font-size: 11px; color: var(--muted); padding-left: 6px; border-left: 1px solid var(--panel-brd); }
+.banner.pop { animation: pop-in 0.42s cubic-bezier(0.2, 1.4, 0.4, 1); }
+@keyframes pop-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(-14px) scale(0.94); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+}
+
+/* ---------- карточка результата доставки ---------- */
+.toast {
+  position: absolute;
+  right: 22px;
+  top: 52px;
+  min-width: 216px;
+  padding: 13px 16px;
+  background: var(--panel);
+  border: 1px solid var(--panel-brd);
+  border-radius: 10px;
+  backdrop-filter: blur(12px);
+  font-size: 12px;
+}
+.toast.pop { animation: pop-in 0.35s ease; }
+.toast .t-city { font-size: 15px; font-weight: 700; margin-bottom: 6px; }
+.toast .t-line { color: var(--muted); padding: 2px 0; }
+.toast .t-line b { color: var(--fg); }
+.toast .t-score { margin-top: 8px; font-size: 20px; font-weight: 800; color: var(--green); }
+.toast .t-score.bad { color: var(--red); font-size: 15px; }
+.toast .t-ideal { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.06); font-size: 10px; color: #6d8298; }
+
+/* ---------- переключатель числа посылок ---------- */
+.seg { display: flex; gap: 6px; }
+.seg-btn {
+  flex: 1;
+  padding: 9px 0;
+  border-radius: 8px;
+  border: 1px solid var(--panel-brd);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--fg);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.seg-btn.active { background: rgba(63, 216, 255, 0.18); border-color: var(--accent); color: var(--accent); }
+
+/* ---------- итоговая таблица раунда ---------- */
+.result-card.wide { width: 560px; }
+.result-card h2 { margin: 0 0 16px; font-size: 18px; letter-spacing: 2px; color: var(--accent); }
+table.cmp.round td:nth-child(2) { color: var(--fg); }
+table.cmp.round td:nth-child(1) { color: var(--muted); width: 24px; }
+table.cmp.round td { padding: 7px 0; }
+table.cmp.round td.zero { color: var(--red); }
+table.cmp tfoot td {
+  padding-top: 10px;
+  border-bottom: none;
+  font-weight: 800;
+  font-size: 14px;
+  color: var(--accent2);
+}

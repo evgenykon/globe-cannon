@@ -1,18 +1,20 @@
-import { CITIES, randomCity } from './cities';
+import { CITIES, type City } from './cities';
 import { formatDuration, formatKm } from './geo';
-import { TIME_SCALES, type FlightHud, type Game, type Phase } from './game';
-import { MAX_PATH_KM, outcomeLabel, type ShotParams, type ShotResult } from './ballistics';
+import { TIME_SCALES, type DeliveryRow, type FlightHud, type Game, type Phase } from './game';
+import { MAX_PATH_KM, type ShotParams, type ShotResult } from './ballistics';
 
 export class Ui {
   private startScreen: HTMLDivElement;
-  private originSelect: HTMLSelectElement;
-  private targetSelect: HTMLSelectElement;
+  private baseSelect: HTMLSelectElement;
+  private countRow: HTMLDivElement;
   private loadingBox: HTMLDivElement;
   private loadingBar: HTMLDivElement;
   private loadingText: HTMLDivElement;
   private infoBox: HTMLDivElement;
   private controlsBox: HTMLDivElement;
   private flightBox: HTMLDivElement;
+  private banner: HTMLDivElement;
+  private toast: HTMLDivElement;
   private resultScreen: HTMLDivElement;
 
   private speedInput: HTMLInputElement;
@@ -29,22 +31,25 @@ export class Ui {
   private flPath!: HTMLElement;
   private flMoon!: HTMLElement;
   private tsButtons: HTMLButtonElement[] = [];
+  private countButtons: HTMLButtonElement[] = [];
 
   private params: ShotParams = { speed: 6.5, elevDeg: 45, azDeg: 0 };
+  private parcelCount = 5;
 
   constructor(private game: Game) {
     const root = document.getElementById('ui')!;
     root.innerHTML = `
       <div class="topbar">
-        <div class="brand">ГЛОБУС&nbsp;·&nbsp;ПУШКА</div>
+        <div class="brand">ГЛОБАЛЬНАЯ&nbsp;ДОСТАВКА</div>
         <div class="attrib">Imagery © Esri, Maxar, Earthstar Geographics</div>
       </div>
 
+      <div class="banner hidden" id="banner"></div>
       <div class="info-box hidden" id="info-box"></div>
 
       <div class="controls hidden" id="controls">
         <div class="row">
-          <label>Сила заряда</label>
+          <label>Сила запуска</label>
           <div class="val"><input type="range" id="speed" min="0.5" max="12" step="0.001"><input type="number" id="speed-n" min="0.5" max="12" step="0.001"><span class="unit">км/с</span></div>
         </div>
         <div class="row">
@@ -55,19 +60,21 @@ export class Ui {
           <label>Азимут (от севера)</label>
           <div class="val"><input type="range" id="az" min="0" max="360" step="0.05"><input type="number" id="az-n" min="0" max="360" step="0.05"><span class="unit">°</span></div>
         </div>
-        <button id="fire" class="fire">ЗАЛП</button>
-        <div class="hint">Колесо мыши — зум, ЛКМ — вращение глобуса. Залп не засчитывается, если снаряд прошёл больше двух экваторов (${formatKm(MAX_PATH_KM)}).</div>
+        <button id="fire" class="fire">ОТПРАВИТЬ ПОСЫЛКУ</button>
+        <div class="hint">Колесо мыши — зум, ЛКМ — вращение глобуса. Посылка не засчитывается, если прошла больше двух экваторов (${formatKm(MAX_PATH_KM)}).</div>
       </div>
 
       <div class="flight hidden" id="flight">
-        <div class="fl-title">Снаряд в полёте</div>
+        <div class="fl-title">Посылка в полёте</div>
         <div class="fl-line"><span>время</span><b id="fl-t">—</b></div>
         <div class="fl-line"><span>высота</span><b id="fl-alt">—</b></div>
-        <div class="fl-line"><span>до цели</span><b id="fl-dist">—</b></div>
+        <div class="fl-line"><span>до получателя</span><b id="fl-dist">—</b></div>
         <div class="fl-line"><span>путь</span><b id="fl-path">—</b></div>
         <div class="fl-line"><span>до Луны</span><b id="fl-moon">—</b></div>
         <div class="ts-row" id="ts-row"></div>
       </div>
+
+      <div class="toast hidden" id="toast"></div>
 
       <div class="result hidden" id="result"></div>
 
@@ -81,19 +88,19 @@ export class Ui {
 
       <div class="start" id="start">
         <div class="start-card">
-          <h1>ГЛОБУС-ПУШКА</h1>
-          <p class="sub">Выбери позицию пушки и город-цель. Затем задай силу заряда, угол и азимут — и посмотри, насколько точен твой баллистический расчёт.</p>
+          <h1>ГЛОБАЛЬНАЯ ДОСТАВКА</h1>
+          <p class="sub">Выбери базу — оттуда уходят все посылки. Дальше приходят адреса по всему миру: наводи, задавай силу, угол и азимут, отправляй. В конце раунда — таблица промахов и сумма баллов.</p>
           <div class="field">
-            <label for="origin">Позиция пушки</label>
-            <select id="origin"></select>
+            <label for="base">База отправки</label>
+            <select id="base"></select>
           </div>
           <div class="field">
-            <label for="target">Город-цель</label>
-            <select id="target"></select>
+            <label>Посылок в раунде</label>
+            <div class="seg" id="count-row"></div>
           </div>
           <div class="start-actions">
-            <button class="ghost" id="randomize">🎲 Случайная пара</button>
-            <button class="primary" id="deploy">Занять позицию</button>
+            <button class="ghost" id="random-base">🎲 Случайная база</button>
+            <button class="primary" id="begin">Начать раунд</button>
           </div>
         </div>
       </div>
@@ -101,14 +108,16 @@ export class Ui {
 
     const q = <T extends HTMLElement>(sel: string) => root.querySelector(sel) as T;
     this.startScreen = q<HTMLDivElement>('#start');
-    this.originSelect = q<HTMLSelectElement>('#origin');
-    this.targetSelect = q<HTMLSelectElement>('#target');
+    this.baseSelect = q<HTMLSelectElement>('#base');
+    this.countRow = q<HTMLDivElement>('#count-row');
     this.loadingBox = q<HTMLDivElement>('#loading');
     this.loadingBar = q<HTMLDivElement>('#bar-fill');
     this.loadingText = q<HTMLDivElement>('#loading-text');
     this.infoBox = q<HTMLDivElement>('#info-box');
     this.controlsBox = q<HTMLDivElement>('#controls');
     this.flightBox = q<HTMLDivElement>('#flight');
+    this.banner = q<HTMLDivElement>('#banner');
+    this.toast = q<HTMLDivElement>('#toast');
     this.resultScreen = q<HTMLDivElement>('#result');
 
     this.speedInput = q<HTMLInputElement>('#speed');
@@ -126,7 +135,8 @@ export class Ui {
     this.flMoon = q<HTMLElement>('#fl-moon');
 
     this.buildTimeScaleButtons(q<HTMLElement>('#ts-row'));
-    this.fillCitySelects();
+    this.buildCountButtons();
+    this.fillBaseSelect();
     this.wire();
     this.syncInputs(game.getParams());
 
@@ -134,7 +144,9 @@ export class Ui {
     game.onWorldProgress = (p) => this.showProgress(`Мир ${p.loaded}/${p.total} тайлов`, p.loaded / p.total);
     game.onRegionProgress = (p) => this.showProgress(`Регион ${p.loaded}/${p.total} тайлов`, p.loaded / p.total);
     game.onFlight = (hud) => this.renderFlight(hud);
-    game.onResult = (result, ideal) => this.showResult(result, ideal);
+    game.onMessage = (text, index, total) => this.showBanner(text, index, total);
+    game.onDelivery = (row, ideal) => this.showToast(row, ideal);
+    game.onRoundEnd = (rows, total) => this.showRoundEnd(rows, total);
     game.onError = (msg) => {
       this.loadingText.textContent = msg;
     };
@@ -157,15 +169,27 @@ export class Ui {
     });
   }
 
-  private fillCitySelects(): void {
-    const html = CITIES.map((c, i) => `<option value="${i}">${c.name} — ${c.country}</option>`).join('');
-    this.originSelect.innerHTML = html;
-    this.targetSelect.innerHTML = html;
-    this.originSelect.value = String(Math.max(0, CITIES.findIndex((c) => c.name === 'Москва')));
-    this.targetSelect.value = String(Math.max(0, CITIES.findIndex((c) => c.name === 'Токио')));
+  private buildCountButtons(): void {
+    this.countRow.innerHTML = '';
+    this.countButtons = [3, 5, 7].map((n) => {
+      const b = document.createElement('button');
+      b.className = 'seg-btn' + (n === this.parcelCount ? ' active' : '');
+      b.textContent = String(n);
+      b.addEventListener('click', () => {
+        this.parcelCount = n;
+        for (const btn of this.countButtons) btn.classList.toggle('active', btn === b);
+      });
+      this.countRow.appendChild(b);
+      return b;
+    });
   }
 
-  /** Показать в полях актуальные параметры залпа */
+  private fillBaseSelect(): void {
+    this.baseSelect.innerHTML = CITIES.map((c, i) => `<option value="${i}">${c.name} — ${c.country}</option>`).join('');
+    this.baseSelect.value = String(Math.max(0, CITIES.findIndex((c) => c.name === 'Москва')));
+  }
+
+  /** Показать в полях актуальные параметры запуска */
   private syncInputs(p: ShotParams): void {
     const fmt = (v: number) => String(Math.round(v * 1000) / 1000);
     this.speedInput.value = fmt(p.speed);
@@ -186,7 +210,6 @@ export class Ui {
         num.value = String(clamped);
         this.params = { ...this.params, [key]: clamped };
         this.game.setParams(this.params);
-        this.renderInfo();
       };
       range.addEventListener('input', () => apply(Number(range.value)));
       num.addEventListener('input', () => apply(Number(num.value)));
@@ -197,24 +220,17 @@ export class Ui {
 
     this.fireBtn.addEventListener('click', () => this.game.fire());
 
-    document.getElementById('randomize')!.addEventListener('click', () => {
-      const origin = randomCity();
-      const target = randomCity(origin);
-      this.originSelect.value = String(CITIES.indexOf(origin));
-      this.targetSelect.value = String(CITIES.indexOf(target));
+    document.getElementById('random-base')!.addEventListener('click', () => {
+      const i = Math.floor(Math.random() * CITIES.length);
+      this.baseSelect.value = String(i);
     });
 
-    document.getElementById('deploy')!.addEventListener('click', async () => {
-      const origin = CITIES[Number(this.originSelect.value)];
-      let target = CITIES[Number(this.targetSelect.value)];
-      if (target.name === origin.name) {
-        target = randomCity(origin);
-        this.targetSelect.value = String(CITIES.indexOf(target));
-      }
+    document.getElementById('begin')!.addEventListener('click', async () => {
+      const base: City = CITIES[Number(this.baseSelect.value)];
       this.startScreen.classList.add('hidden');
       this.loadingBox.classList.add('hidden');
       try {
-        await this.game.setLocation(origin, target);
+        await this.game.startRound(base, this.parcelCount);
         this.syncInputs(this.game.getParams());
       } catch (e) {
         console.error(e);
@@ -225,7 +241,7 @@ export class Ui {
   private onPhase(phase: Phase): void {
     const aiming = phase === 'aim';
     this.controlsBox.classList.toggle('hidden', !aiming);
-    this.infoBox.classList.toggle('hidden', phase === 'setup' || phase === 'loading');
+    this.infoBox.classList.toggle('hidden', phase === 'setup' || phase === 'loading' || phase === 'result');
     this.flightBox.classList.toggle('hidden', phase !== 'flight');
     if (phase === 'loading') this.loadingBox.classList.remove('hidden');
     if (phase === 'aim') {
@@ -235,8 +251,11 @@ export class Ui {
       const active = this.tsButtons[1];
       this.tsButtons.forEach((b) => b.classList.toggle('active', b === active));
       this.game.setTimeScale(1);
+      this.toast.classList.add('hidden');
     }
     if (phase === 'flight') this.fireBtn.disabled = true;
+    if (phase === 'flight' || phase === 'delivery' || phase === 'result') this.banner.classList.add('hidden');
+    if (phase === 'result') this.toast.classList.add('hidden');
     if (phase === 'setup') {
       this.loadingBox.classList.add('hidden');
       this.startScreen.classList.remove('hidden');
@@ -246,7 +265,6 @@ export class Ui {
 
   private showProgress(text: string, frac: number): void {
     if (this.game.phase !== 'loading' && this.game.phase !== 'setup') {
-      // догрузка локальных тайлов не должна перекрывать игру
       this.loadingBox.classList.add('hidden');
       return;
     }
@@ -260,12 +278,24 @@ export class Ui {
     const origin = this.game.getOrigin();
     const target = this.game.getTarget();
     if (!info || !origin || !target) return;
+    const round = this.game.getRoundInfo();
+    const baseName = origin.name;
     this.infoBox.innerHTML = `
-      <div class="info-line"><span class="k">Пушка</span><span class="v">${origin.name}</span></div>
-      <div class="info-line"><span class="k">Цель</span><span class="v accent">${target.name}</span></div>
-      <div class="info-line"><span class="k">Дистанция</span><span class="v">${formatKm(info.distanceKm)}</span></div>
+      <div class="info-line"><span class="k">База</span><span class="v">${baseName}</span></div>
+      <div class="info-line"><span class="k">Получатель</span><span class="v accent">${target.name}</span></div>
+      <div class="info-line"><span class="k">По глобусу</span><span class="v">${formatKm(info.distanceKm)}</span></div>
       <div class="info-line"><span class="k">Пеленг</span><span class="v">${info.bearingDeg.toFixed(1)}°</span></div>
+      <div class="info-line"><span class="k">Баллы</span><span class="v">${round.score} · ${round.index + 1}/${round.total}</span></div>
     `;
+  }
+
+  private showBanner(text: string, index: number, total: number): void {
+    this.banner.innerHTML = `<span class="b-ico">📦</span><span class="b-text">${text}</span><span class="b-count">${index}/${total}</span>`;
+    this.banner.classList.remove('hidden');
+    this.banner.classList.remove('pop');
+    void this.banner.offsetWidth;
+    this.banner.classList.add('pop');
+    this.renderInfo();
   }
 
   private renderFlight(hud: FlightHud): void {
@@ -277,59 +307,58 @@ export class Ui {
     this.flMoon.textContent = formatKm(hud.toMoonKm);
   }
 
-  private showResult(result: ShotResult, ideal: ShotResult): void {
-    const outcome = outcomeLabel(result.flight.outcome);
-    const valid = result.valid;
-    const { score, grade } = valid
-      ? this.game.score(result.missKm)
-      : { score: 0, grade: { title: '', note: '' } };
+  private showToast(row: DeliveryRow, ideal: ShotResult): void {
+    const missText = row.valid && isFinite(row.missKm) ? formatKm(row.missKm) : 'посылка потеряна';
+    const idealText =
+      isFinite(ideal.missKm) && ideal.flight.points.length > 1
+        ? `идеал: ${ideal.params.speed.toFixed(3)} км/с · ${ideal.params.elevDeg.toFixed(2)}° · ${ideal.params.azDeg.toFixed(2)}°`
+        : '';
+    this.toast.innerHTML = `
+      <div class="t-city">${row.city.name}</div>
+      <div class="t-line">промах: <b>${missText}</b></div>
+      <div class="t-score ${row.valid ? '' : 'bad'}">${row.valid ? `+${row.score}` : '0'} баллов</div>
+      <div class="t-ideal">${idealText}</div>
+    `;
+    this.toast.classList.remove('hidden');
+    this.toast.classList.add('pop');
+  }
 
-    const head = valid
-      ? `<div class="score">${score}<span>/100</span></div>
-         <div class="grade">${grade.title}</div>
-         <div class="grade-note">${grade.note}</div>
-         <div class="miss">Промах: <b>${formatKm(result.missKm)}</b></div>`
-      : `<div class="score invalid">Не засчитано</div>
-         <div class="grade">${outcome.title}</div>
-         <div class="grade-note">${outcome.note}</div>
-         <div class="miss">Пройдено: <b>${formatKm(result.flight.pathKm)}</b></div>`;
-
-    const dSpeed = result.params.speed - ideal.params.speed;
-    const dElev = result.params.elevDeg - ideal.params.elevDeg;
-    const dAz = (((result.params.azDeg - ideal.params.azDeg + 540) % 360) - 180);
-    const idealMissText = isFinite(ideal.missKm) ? formatKm(ideal.missKm) : '—';
+  private showRoundEnd(rows: DeliveryRow[], total: number): void {
+    const body = rows
+      .map((r, i) => {
+        const miss = r.valid && isFinite(r.missKm) ? formatKm(r.missKm) : '—';
+        return `<tr>
+          <td>${i + 1}</td>
+          <td>${r.city.name}</td>
+          <td>${formatKm(r.distanceKm)}</td>
+          <td>${miss}</td>
+          <td class="${r.valid ? '' : 'zero'}">${r.score}</td>
+        </tr>`;
+      })
+      .join('');
 
     this.resultScreen.innerHTML = `
-      <div class="result-card">
-        ${head}
-        <table class="cmp">
-          <thead><tr><th></th><th>Твой залп</th><th>Идеальный</th><th>Δ</th></tr></thead>
-          <tbody>
-            <tr><td>Скорость</td><td>${result.params.speed.toFixed(3)} км/с</td><td>${ideal.params.speed.toFixed(3)} км/с</td><td>${dSpeed >= 0 ? '+' : ''}${dSpeed.toFixed(3)}</td></tr>
-            <tr><td>Угол</td><td>${result.params.elevDeg.toFixed(2)}°</td><td>${ideal.params.elevDeg.toFixed(2)}°</td><td>${dElev >= 0 ? '+' : ''}${dElev.toFixed(2)}°</td></tr>
-            <tr><td>Азимут</td><td>${result.params.azDeg.toFixed(2)}°</td><td>${ideal.params.azDeg.toFixed(2)}°</td><td>${dAz >= 0 ? '+' : ''}${dAz.toFixed(2)}°</td></tr>
-            <tr><td>Время полёта</td><td>${formatDuration(result.flight.tImpact)}</td><td>${formatDuration(ideal.flight.tImpact)}</td><td></td></tr>
-            <tr><td>Апогей</td><td>${Math.round(result.flight.apogeeKm)} км</td><td>${Math.round(ideal.flight.apogeeKm)} км</td><td></td></tr>
-            <tr><td>Путь</td><td>${formatKm(result.flight.pathKm)}</td><td>${formatKm(ideal.flight.pathKm)}</td><td></td></tr>
-          </tbody>
+      <div class="result-card wide">
+        <h2>Раунд завершён</h2>
+        <table class="cmp round">
+          <thead><tr><th>#</th><th>Получатель</th><th>По глобусу</th><th>Промах</th><th>Баллы</th></tr></thead>
+          <tbody>${body}</tbody>
+          <tfoot><tr><td colspan="4">Итого</td><td>${total}</td></tr></tfoot>
         </table>
-        <div class="legend">
-          <span><i class="sw orange"></i>твоя траектория</span>
-          <span><i class="sw green"></i>идеальная баллистика (промах ${idealMissText})</span>
-        </div>
         <div class="result-actions">
-          <button class="ghost" id="result-again">Ещё залп</button>
-          <button class="primary" id="result-new">Новая позиция</button>
+          <button class="ghost" id="again">Ещё раунд</button>
+          <button class="primary" id="newbase">Новая база</button>
         </div>
       </div>
     `;
     this.resultScreen.classList.remove('hidden');
 
-    document.getElementById('result-again')!.addEventListener('click', () => {
+    document.getElementById('again')!.addEventListener('click', () => {
       this.resultScreen.classList.add('hidden');
-      this.game.resetToAim();
+      const base = this.game.getOrigin();
+      if (base) void this.game.startRound(base, this.parcelCount).then(() => this.syncInputs(this.game.getParams()));
     });
-    document.getElementById('result-new')!.addEventListener('click', () => {
+    document.getElementById('newbase')!.addEventListener('click', () => {
       this.resultScreen.classList.add('hidden');
       this.startScreen.classList.remove('hidden');
       this.infoBox.classList.add('hidden');
