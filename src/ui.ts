@@ -60,14 +60,10 @@ export class Ui {
           <div class="val"><input type="range" id="elev" min="0" max="89" step="0.05"><input type="number" id="elev-n" min="0" max="89" step="0.05"><span class="unit">°</span></div>
         </div>
         <div class="row">
-          <label>Направление</label>
+          <label>Направление<button id="az-link" class="az-link" title="Держать камеру по направлению ствола" aria-pressed="false"><svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><circle cx="8" cy="8" r="5.2" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M8 1.4v2.6M8 12v2.6M1.4 8h2.6M12 8h2.6" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/><circle cx="8" cy="8" r="1.3" fill="currentColor"/></svg></button></label>
           <div class="val"><input type="range" id="az" min="-180" max="180" step="0.05"><input type="number" id="az-n" min="-180" max="180" step="0.05"><span class="unit">°</span></div>
         </div>
         <button id="fire" class="fire"><span class="fire-ico">📦</span>ВЫСЛАТЬ</button>
-        <div class="mini-row">
-          <button id="to-base" class="mini">⟲ К старту</button>
-        </div>
-        <div class="hint">Колесо — зум, ЛКМ — вращение. Больше двух экваторов (${formatKm(MAX_PATH_KM)}) — не засчитывается.</div>
       </div>
       </div>
 
@@ -214,6 +210,7 @@ export class Ui {
     const modes: [GameMode, string, string][] = [
       ['scatter', 'Разбрасывание', 'Пять разных городов — по одной посылке в каждый'],
       ['golf', 'Гольф', `Одна цель. Каждый следующий удар — с места прошлого падения, попадание в ${GOLF_HIT_KM} км`],
+      ['moon', 'На Луну', 'Пять посылок к Луне, каждая — с новой точки на Земле'],
     ];
     this.modeButtons = modes.map(([mode, label, title]) => {
       const b = document.createElement('button');
@@ -228,6 +225,7 @@ export class Ui {
       return b;
     });
   }
+
 
   private fillBaseSelect(): void {
     this.baseSelect.innerHTML = CITIES.map((c, i) => `<option value="${i}">${c.name} — ${c.country}</option>`).join('');
@@ -265,8 +263,24 @@ export class Ui {
     sync(this.elevInput, this.elevNum, 'elevDeg');
     sync(this.azInput, this.azNum, 'azDeg');
 
+    const azLink = document.getElementById('az-link') as HTMLButtonElement;
+    azLink.addEventListener('click', () => {
+      const on = !this.game.azLinked;
+      this.game.setAzLink(on);
+      azLink.classList.toggle('on', on);
+      azLink.setAttribute('aria-pressed', String(on));
+    });
+    // кнопка нужна только когда камера рядом с пушкой
+    window.setInterval(() => {
+      azLink.classList.toggle('show', this.game.isNearBase() && this.game.phase === 'aim');
+    }, 250);
+
     this.fireBtn.addEventListener('click', () => this.game.fire());
-    document.getElementById('to-base')!.addEventListener('click', () => this.game.focusBase());
+    this.infoBox.addEventListener('click', (e) => {
+      const el = e.target as HTMLElement;
+      if (el.closest('#to-base')) this.game.focusBase();
+      else if (el.closest('#to-target')) this.game.focusTarget();
+    });
     this.camsEl = document.getElementById('cams')!;
     this.camsEl.querySelectorAll('button').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -342,8 +356,8 @@ export class Ui {
     const round = this.game.getRoundInfo();
     const baseName = origin.name;
     this.infoBox.innerHTML = `
-      <div class="info-line"><span class="k">База</span><span class="v">${baseName}</span></div>
-      <div class="info-line"><span class="k">Получатель</span><span class="v accent">${target.name}</span></div>
+      <div class="info-line"><span class="k">База</span><span class="v pin-v">${baseName}<button id="to-base" class="pin-btn" title="К старту"><svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><circle cx="8" cy="8" r="5.4" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M8 0.6v3.2M8 12.2v3.2M0.6 8h3.2M12.2 8h3.2" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg></button></span></div>
+      <div class="info-line"><span class="k">Получатель</span><span class="v accent pin-v">${target.name}<button id="to-target" class="pin-btn" title="К цели"><svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><circle cx="8" cy="8" r="5.4" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M8 0.6v3.2M8 12.2v3.2M0.6 8h3.2M12.2 8h3.2" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/><circle cx="8" cy="8" r="1.4" fill="currentColor"/></svg></button></span></div>
       <div class="info-line"><span class="k">По глобусу</span><span class="v">${formatKm(info.distanceKm)}</span></div>
       <div class="info-line"><span class="k">Направление ствола</span><span class="v">${this.game.getParams().azDeg.toFixed(1)}°</span></div>
       ${round.mode === 'golf'
@@ -363,10 +377,20 @@ export class Ui {
 
     const golf = info.mode === 'golf';
     const hit = golf ? info.hit : info.valid && info.missKm < 50;
-    title.textContent = golf
-      ? hit ? 'Лунка закрыта' : info.last ? 'Попытки кончились' : 'Удар с места падения'
-      : !info.valid ? 'Не засчитано' : hit ? 'Прямое попадание' : 'Посылка приземлилась';
-    title.className = `land-title${!info.valid && !golf ? ' bad' : hit ? ' good' : ''}`;
+    const moonHit = info.mode === 'moon' && info.valid && info.missKm <= 500;
+    const returnedToEarth = info.outcome === 'impact';
+    title.textContent =
+      info.mode === 'moon'
+        ? moonHit
+          ? 'Луна достигнута'
+          : returnedToEarth
+            ? 'Посылка приземлилась'
+            : 'Посылка затеряна в космосе'
+        : golf
+          ? hit ? 'Лунка закрыта' : info.last ? 'Попытки кончились' : 'Удар с места падения'
+          : !info.valid ? 'Не засчитано' : hit ? 'Прямое попадание' : 'Посылка приземлилась';
+    const moonLost = info.mode === 'moon' && !moonHit && !returnedToEarth;
+    title.className = `land-title${(!info.valid && !golf && info.mode !== 'moon') || moonLost ? ' bad' : hit ? ' good' : ''}`;
     city.textContent = `${info.name} (${info.country})`;
 
     stats.innerHTML = golf

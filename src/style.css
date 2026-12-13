@@ -614,3 +614,321 @@ table.cmp tfoot td {
   color: #9fe8c4;
   font-size: 11.5px;
 }
+
+/* ================= СКИН: тёмный космический шаблон =================
+   Волосяные линии, почти чёрные панели, капс с разрядкой,
+   янтарный акцент. Геометрия и типографика — из референса. */
+
+:root {
+  --bg: #08080b;
+  --panel: rgba(11, 11, 15, 0.9);
+  --panel-brd: rgba(255, 255, 255, 0.09);
+  --fg: #f4f5f7;
+  --muted: #8a8d96;
+  --accent: #f4c47a;
+  --accent2: #f4c47a;
+  --hair: rgba(255, 255, 255, 0.09);
+  --hair-strong: rgba(255, 255, 255, 0.16);
+  --amber-line: rgba(244, 196, 122, 0.42);
+}
+
+/* — панели: почти квадратные, волосяная рамка, тонкая янтарная линия сверху — */
+.info-box, .controls, .flight, .land-card, .start-card, .loading-card, .result-card, .banner, .toast {
+  border-radius: 2px !important;
+  background: var(--panel) !important;
+  border: 1px solid var(--hair) !important;
+  border-top-color: var(--amber-line) !important;
+  box-shadow: 0 26px 70px rgba(0, 0, 0, 0.55) !important;
+  backdrop-filter: blur(18px);
+}
+
+/* — капс-микроподписи — */
+.controls label, .info-line .k, .fl-line, .fl-title, .loading-title, .land-row span,
+.land-advice .adv-title, .field label, .miss, .legend {
+  text-transform: uppercase !important;
+  letter-spacing: 0.16em !important;
+  font-size: 10px !important;
+  color: var(--muted) !important;
+  font-weight: 500 !important;
+}
+
+/* — значения: табличные цифры, тонкие — */
+.info-line .v, .fl-line b, .land-row b, .adv-ideal {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500 !important;
+  letter-spacing: 0.02em;
+}
+.info-line { padding: 5px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
+.info-line:last-child { border-bottom: 0; }
+
+/* — бренд: точка-орбита + капс — */
+.brand {
+  color: var(--fg) !important;
+  letter-spacing: 0.34em !important;
+  font-weight: 500 !important;
+  font-size: 12px !important;
+  text-shadow: none !important;
+}
+.brand::before {
+  content: '';
+  display: inline-block;
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 12px rgba(244, 196, 122, 0.85);
+  margin-right: 12px;
+  vertical-align: 1px;
+}
+.attrib { font-size: 9px !important; color: rgba(255,255,255,0.28) !important; letter-spacing: 0.14em !important; text-transform: uppercase; }
+
+/* — ползунки: волосяная дорожка, маленький круглый бегунок — */
+input[type='range'] {
+  height: 2px !important;
+  border-radius: 0 !important;
+  background: linear-gradient(90deg, rgba(244, 196, 122, 0.85), rgba(255, 255, 255, 0.12)) !important;
+}
+input[type='range']::-webkit-slider-thumb {
+  width: 11px !important;
+  height: 11px !important;
+  background: #fff !important;
+  border: 2px solid var(--accent);
+  box-shadow: 0 0 0 3px rgba(244, 196, 122, 0.16), 0 0 14px rgba(244, 196, 122, 0.55) !important;
+}
+
+/* — числовые поля: только подчёркивание — */
+input[type='number'] {
+  width: 70px !important;
+  background: transparent !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--hair-strong) !important;
+  border-radius: 0 !important;
+  padding: 4px 2px !important;
+  font-size: 13px !important;
+  letter-spacing: 0.04em;
+}
+input[type='number']:focus { border-bottom-color: var(--accent) !important; outline: none; }
+select {
+  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid var(--hair-strong) !important;
+  border-radius: 2px !important;
+  padding: 8px 10px !important;
+  font-size: 12px !important;
+  letter-spacing: 0.04em;
+}
+
+/* — кнопки: обводка, капс, разрядка — */
+.fire, .primary {
+  border-radius: 2px !important;
+  border: 1px solid rgba(244, 196, 122, 0.55) !important;
+  background: transparent !important;
+  color: var(--accent) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.2em !important;
+  text-transform: uppercase;
+  box-shadow: none !important;
+  padding: 13px 12px !important;
+}
+.fire:hover:not(:disabled), .primary:hover { background: rgba(244, 196, 122, 0.1) !important; }
+.ghost, .mini {
+  border-radius: 2px !important;
+  background: transparent !important;
+  border: 1px solid var(--hair-strong) !important;
+  color: var(--fg) !important;
+  font-size: 11px !important;
+  letter-spacing: 0.14em !important;
+  text-transform: uppercase;
+  font-weight: 500 !important;
+}
+.ghost:hover, .mini:hover { border-color: rgba(255, 255, 255, 0.3) !important; background: rgba(255,255,255,0.04) !important; }
+
+/* — сегменты: вкладки с подчёркиванием — */
+.seg { gap: 18px !important; }
+.seg-btn {
+  background: transparent !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--hair) !important;
+  border-radius: 0 !important;
+  padding: 8px 2px 9px !important;
+  color: var(--muted) !important;
+  font-size: 11px !important;
+  letter-spacing: 0.14em !important;
+  text-transform: uppercase;
+  font-weight: 500 !important;
+}
+.seg-btn.active {
+  color: var(--fg) !important;
+  border-bottom-color: var(--accent) !important;
+  box-shadow: 0 1px 0 0 var(--accent);
+  background: transparent !important;
+}
+
+/* — шкала времени: квадратики с волосяной рамкой — */
+.ts-btn {
+  border-radius: 2px !important;
+  background: transparent !important;
+  border: 1px solid var(--hair) !important;
+  color: var(--muted) !important;
+  font-size: 11px !important;
+  letter-spacing: 0.06em;
+}
+.ts-btn.active {
+  color: var(--accent) !important;
+  border-color: rgba(244, 196, 122, 0.5) !important;
+  background: rgba(244, 196, 122, 0.08) !important;
+}
+
+/* — HUD и камеры: круглые кнопки-орбиты — */
+.zoom-hud {
+  border-radius: 2px !important;
+  background: rgba(11, 11, 15, 0.72) !important;
+  border: 1px solid var(--hair) !important;
+  font-size: 10px !important;
+  letter-spacing: 0.14em !important;
+  text-transform: uppercase;
+  color: var(--muted) !important;
+}
+.zoom-hud b { color: var(--fg) !important; letter-spacing: 0.06em; font-weight: 500; }
+.cams button, .cams .cam-btn {
+  border-radius: 50% !important;
+  background: rgba(11, 11, 15, 0.75) !important;
+  border: 1px solid var(--hair) !important;
+  color: var(--muted) !important;
+}
+.cams button.active, .cams .cam-btn.active {
+  border-color: var(--accent) !important;
+  color: var(--fg) !important;
+  background: rgba(244, 196, 122, 0.12) !important;
+  box-shadow: 0 0 18px rgba(244, 196, 122, 0.25);
+}
+
+/* — баннер и тост — */
+.banner { font-size: 12px !important; letter-spacing: 0.08em; }
+.toast { font-size: 11px !important; letter-spacing: 0.1em; }
+
+/* — карточка посадки — */
+.land-title {
+  font-size: 13px !important;
+  letter-spacing: 0.22em !important;
+  text-transform: uppercase;
+  font-weight: 500 !important;
+}
+.land-city { font-size: 15px !important; font-weight: 500; letter-spacing: 0.02em; }
+.land-row { padding: 7px 0 !important; border-bottom: 1px solid rgba(255,255,255,0.05); }
+.land-row:last-of-type { border-bottom: 0; }
+.land-row b { font-size: 13px !important; }
+.land-advice { border-top: 1px solid var(--hair) !important; margin-top: 12px !important; padding-top: 12px !important; }
+
+/* — стартовый экран и итоги — */
+.start-card h1, .result-card h2, .loading-title {
+  text-transform: uppercase;
+  letter-spacing: 0.26em !important;
+  font-weight: 500 !important;
+}
+.start-card h1 { font-size: 17px !important; }
+.result-card h2 { font-size: 15px !important; }
+table.cmp.round { font-size: 11px !important; letter-spacing: 0.04em; }
+table.cmp.round th {
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  font-size: 9px !important;
+  color: var(--muted) !important;
+  font-weight: 500 !important;
+  border-bottom: 1px solid var(--hair) !important;
+}
+table.cmp.round td { border-bottom: 1px solid rgba(255,255,255,0.05) !important; padding: 8px 10px !important; }
+.hint { font-size: 9px !important; letter-spacing: 0.1em; color: rgba(255,255,255,0.3) !important; }
+
+/* — уплотнение левой колонки, чтобы всё влезало без прокрутки — */
+.left-col { gap: 8px !important; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.16) transparent; }
+.left-col::-webkit-scrollbar { width: 6px; }
+.left-col::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.14); border-radius: 3px; }
+.left-col::-webkit-scrollbar-track { background: transparent; }
+.info-box { padding: 11px 14px !important; }
+.controls { padding: 14px 16px 10px !important; }
+.controls .row { margin-bottom: 9px !important; }
+.controls label { margin-bottom: 5px !important; }
+.controls .val { gap: 10px; }
+.fire { margin-top: 4px !important; padding: 12px !important; }
+.hint { margin-top: 7px !important; }
+
+/* — селект: без нативной стрелки, тонкий шеврон — */
+select {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6'><path d='M1 1l4 4 4-4' fill='none' stroke='%238a8d96' stroke-width='1.2'/></svg>") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 10px center !important;
+  padding-right: 28px !important;
+}
+
+/* — камеры: кружки парят без общей подложки — */
+.cams {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  gap: 10px !important;
+}
+
+/* — иконка «к старту» рядом с названием базы — */
+.info-line .base-v { display: inline-flex; align-items: center; gap: 8px; }
+.base-jump {
+  width: 18px; height: 18px;
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 0;
+  border: 1px solid var(--hair-strong);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  transition: color .15s, border-color .15s, background .15s;
+}
+.base-jump:hover { color: var(--accent); border-color: rgba(244,196,122,.6); background: rgba(244,196,122,.1); }
+
+/* — подсказка влезает в панель целиком — */
+.hint { font-size: 9px !important; line-height: 1.35 !important; margin-top: 6px !important; }
+
+/* — иконка возврата на базу: строго по центру строки — */
+
+
+/* — круглые иконки-прицелы у названия базы и цели — */
+.info-line .pin-v { display: inline-flex; align-items: center; gap: 8px; line-height: 1; }
+.pin-btn {
+  width: 18px; height: 18px;
+  flex: 0 0 18px;
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 0; margin: 0;
+  border: 1px solid var(--hair-strong);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color .15s, border-color .15s, background .15s;
+}
+.pin-btn svg { display: block; }
+.pin-btn:hover { color: var(--accent); border-color: rgba(244,196,122,.6); background: rgba(244,196,122,.1); }
+
+/* — кнопка привязки камеры к направлению ствола — */
+.controls label { display: flex; align-items: center; gap: 8px; }
+.az-link {
+  display: none;
+  width: 16px; height: 16px;
+  padding: 0; margin: 0;
+  align-items: center; justify-content: center;
+  border: 1px solid var(--hair-strong);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color .15s, border-color .15s, background .15s;
+}
+.az-link.show { display: inline-flex; }
+.az-link svg { display: block; }
+.az-link.on {
+  color: var(--accent);
+  border-color: rgba(244,196,122,.7);
+  background: rgba(244,196,122,.14);
+  box-shadow: 0 0 12px rgba(244,196,122,.28);
+}

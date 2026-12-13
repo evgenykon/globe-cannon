@@ -44,10 +44,24 @@ export interface FlightResult {
   orbit: OrbitElements | null;
 }
 
+// гравитация Луны и её сидерический период (для меняющейся позиции)
+const MU_MOON = 4902.8;
+const MOON_PERIOD_S = 27.321661 * 86400;
+/** позиция Луны на текущем шаге интегрирования (RK4 внутри шага её не меняет) */
+let stageMoon: THREE.Vector3 | null = null;
+const moonDiff = new THREE.Vector3();
+
 function accel(p: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
   const r2 = p.lengthSq();
   const k = -MU / (r2 * Math.sqrt(r2));
-  return out.copy(p).multiplyScalar(k);
+  out.copy(p).multiplyScalar(k);
+  // возмущение от Луны: a += −μ_m · (r − r_m) / |r − r_m|³
+  if (stageMoon) {
+    moonDiff.subVectors(p, stageMoon);
+    const d2 = moonDiff.lengthSq();
+    if (d2 > 1) out.addScaledVector(moonDiff, -MU_MOON / (d2 * Math.sqrt(d2)));
+  }
+  return out;
 }
 
 /** Оскулирующие элементы орбиты по состоянию (p, v) */
@@ -89,6 +103,10 @@ export function propagate(origin: THREE.Vector3, velocity: THREE.Vector3, opts: 
   const record = opts.record ?? true;
   const maxPathKm = opts.maxPathKm ?? MAX_PATH_KM;
   const moonPos = opts.moonPos ?? null;
+  const moonAxis = moonPos
+    ? new THREE.Vector3().crossVectors(moonPos, new THREE.Vector3(0, 1, 0)).normalize()
+    : new THREE.Vector3(0, 1, 0);
+  let moonPrevDist = Infinity;
 
   const p = origin.clone();
   const v = velocity.clone();
@@ -154,6 +172,14 @@ export function propagate(origin: THREE.Vector3, velocity: THREE.Vector3, opts: 
     const r = p.length();
     // адаптивный шаг: чем дальше от Земли, тем крупнее
     const dt = dt0 * Math.max(1, Math.pow(r / R_EARTH, 1.5));
+
+    // Луна движется по орбите — берём её положение на момент t
+    if (moonPos) {
+      const ang = (2 * Math.PI * t) / MOON_PERIOD_S;
+      stageMoon = moonPos.clone().applyAxisAngle(moonAxis, ang);
+    } else {
+      stageMoon = null;
+    }
     const prevR = r;
     const prevP = p.clone();
 
@@ -181,9 +207,18 @@ export function propagate(origin: THREE.Vector3, velocity: THREE.Vector3, opts: 
 
     const nr = p.length();
     if (nr - R_EARTH > apogeeKm) apogeeKm = nr - R_EARTH;
-    if (moonPos) {
-      const md = p.distanceTo(moonPos);
+    if (stageMoon) {
+      const md = p.distanceTo(stageMoon);
       if (md < moonDistKm) moonDistKm = md;
+      // попадание в Луну или прохождение точки минимального сближения —
+      // этим и заканчиваем полёт, а не лимитом пути
+      if (md < MOON_RADIUS_KM + 25) {
+        return finish('moon', { impact: p.clone(), impactLatLon: null });
+      }
+      if (moonPrevDist < 60000 && md > moonPrevDist + 800) {
+        return finish('moon');
+      }
+      moonPrevDist = md;
     }
 
     if (!orbit && t > 240) {
@@ -262,20 +297,23 @@ export function simulateShot(
   target: LatLon,
   params: ShotParams,
   quality: 'fast' | 'full' = 'full',
-  moonPos: THREE.Vector3 | null = null
+  moonPos: THREE.Vector3 | null = null,
+  limits: { maxPathKm?: number; maxT?: number } = {}
 ): ShotResult {
   const p0 = latLonToVec3(origin.lat, origin.lon);
   const v0 = launchVelocity(origin.lat, origin.lon, params.speed, params.elevDeg, params.azDeg);
+  const maxPathKm = limits.maxPathKm ?? MAX_PATH_KM;
   const flight = propagate(p0, v0, {
     dt0: quality === 'fast' ? 2 : 0.4,
-    maxT: 4 * 24 * 3600,
+    maxT: limits.maxT ?? 4 * 24 * 3600,
+    maxPathKm,
     sampleEverySec: quality === 'fast' ? 1e9 : 3,
     record: quality !== 'fast',
     moonPos,
   });
   const targetVec = latLonToVec3(target.lat, target.lon, 1);
   const missKm = flight.impact ? centralAngle(flight.impact, targetVec) * R_EARTH : Infinity;
-  const valid = flight.outcome === 'impact' && flight.pathKm <= MAX_PATH_KM;
+  const valid = flight.outcome === 'impact' && flight.pathKm <= maxPathKm;
   return { params, flight, missKm, valid };
 }
 
