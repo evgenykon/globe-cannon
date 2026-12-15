@@ -241,6 +241,8 @@ export class Game {
   private moonBases: City[] = [];
   private aimFocus: 'base' | 'target' = 'base';
   private launchAnimAt = 0;
+  /** когда последний раз подсыпали дым в точке падения */
+  private landingSmokeAt = 0;
   /** нажатые клавиши: A/D — азимут, W/S — угол к горизонту */
   private keys = new Set<string>();
   private railParcel?: THREE.Mesh;
@@ -1622,14 +1624,14 @@ export class Game {
       new THREE.TorusGeometry(0.0125, 0.0014, 8, 40),
       new THREE.MeshBasicMaterial({ color: 0xff4d5e, transparent: true, opacity: 0.95 })
     );
-    ring.rotation.x = moonGoal ? 0 : Math.PI / 2;
+    ring.visible = false; // кольца у мишени убраны — остаётся столбик
     this.targetMarker.add(ring);
 
     const circle2 = new THREE.Mesh(
       new THREE.TorusGeometry(0.006, 0.0009, 8, 32),
       new THREE.MeshBasicMaterial({ color: 0xff4d5e, transparent: true, opacity: 0.6 })
     );
-    circle2.rotation.x = moonGoal ? 0 : Math.PI / 2;
+    circle2.visible = false;
     this.targetMarker.add(circle2);
 
     if (!moonGoal) {
@@ -2340,6 +2342,7 @@ export class Game {
       score: finalScore,
       valid: this.result.valid,
     });
+    this.landingSmokeAt = this.result.flight.impact ? performance.now() : 0;
     if (this.result.flight.impact && !moon) {
       this.showMissArc(this.result.flight.impact, latLonToVec3(this.target.lat, this.target.lon, 1), this.result.missKm);
       if (this.flightCamMode !== 'side') this.deliveryFocus = null;
@@ -2586,6 +2589,17 @@ export class Game {
     const nearGround = this.camera.position.distanceTo(this.controls.target) < 0.02;
     const minRadius = DISPLAY_R * (nearGround ? 1.012 : 1.006);
     if (this.camera.position.length() < minRadius) this.camera.position.setLength(minRadius);
+
+    // дым в точке падения — подсыпаем, пока показывается сцена результата
+    if (
+      this.phase === 'delivery' &&
+      this.landingSmokeAt > 0 &&
+      performance.now() - this.landingSmokeAt > 900 &&
+      this.result?.flight.impact
+    ) {
+      this.landingSmokeAt = performance.now();
+      this.landingDust(this.result.flight.impact);
+    }
 
     // клавиатурное наведение: A/D — азимут, W/S — угол к горизонту
     if ((this.phase === 'aim' || this.phase === 'setup') && this.keys.size > 0) {
