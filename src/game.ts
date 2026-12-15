@@ -2071,7 +2071,7 @@ export class Game {
   }
 
   /** Ракурсы кинематографичного показа места падения */
-  private cinematicPose(idx: number): { pos: THREE.Vector3; target: THREE.Vector3 } | null {
+  private cinematicPose(idx: number): { pos: THREE.Vector3; target: THREE.Vector3; up: THREE.Vector3 } | null {
     const rawImpact = this.result?.flight.impact;
     if (!rawImpact || !this.target) return null;
     const impact = rawImpact.clone().multiplyScalar(KM);
@@ -2087,14 +2087,18 @@ export class Game {
     if (idx % 4 === 0) {
       // общий план: весь шар, обе точки и линии траекторий
       const mid = impact.clone().add(tgt).normalize();
-      return { pos: mid.multiplyScalar(3.0), target: new THREE.Vector3(0, 0, 0) };
+      return { pos: mid.multiplyScalar(3.0), target: new THREE.Vector3(0, 0, 0), up: new THREE.Vector3(0, 1, 0) };
     }
     if (idx % 4 === 1) {
       // средний план: середина между целью и точкой падения, сверху-сбоку
       const mid = impact.clone().add(tgt).multiplyScalar(0.5);
       const midUp = mid.clone().normalize();
       const dist = Math.max(sep * 0.75, 0.02);
-      return { pos: mid.addScaledVector(midUp, dist * 0.55).addScaledVector(perp, dist * 0.35), target: mid };
+      return {
+        pos: mid.addScaledVector(midUp, dist * 0.55).addScaledVector(perp, dist * 0.35),
+        target: mid,
+        up: upI,
+      };
     }
     if (idx % 4 === 2) {
       // вид от цели на место падения
@@ -2102,10 +2106,19 @@ export class Game {
       return {
         pos: tgt.clone().addScaledVector(upT, dist * 0.45).addScaledVector(perp, dist * 0.25),
         target: impact,
+        up: upT,
       };
     }
     // сверху над местом падения
-    return { pos: impact.clone().addScaledVector(upI, Math.max(sep * 0.35, 0.0085)), target: impact };
+    // для вида сверху «верх» камеры — касательный север, иначе ориентация вырождается
+    const northI = new THREE.Vector3(0, 1, 0).sub(upI.clone().multiplyScalar(upI.dot(new THREE.Vector3(0, 1, 0))));
+    if (northI.lengthSq() < 1e-8) northI.copy(perp);
+    northI.normalize();
+    return {
+      pos: impact.clone().addScaledVector(upI, Math.max(sep * 0.35, 0.0085)),
+      target: impact,
+      up: northI,
+    };
   }
 
   /** Камера остаётся на своей сфере вокруг пушки, но разворачивается так,
@@ -2626,7 +2639,7 @@ export class Game {
           const pose = this.cinematicPose(this.cineShots);
           if (pose) {
             const k = 1 - Math.pow(0.06, dt);
-            this.camera.up.set(0, 1, 0);
+            this.camera.up.lerp(pose.up, 0.15);
             this.camera.position.lerp(pose.pos, k);
             this.controls.target.lerp(pose.target, k);
             this.camera.lookAt(this.controls.target);
