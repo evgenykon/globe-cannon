@@ -407,7 +407,7 @@ export class Game {
     this.actualTrail.frustumCulled = false;
     this.actualTrail.visible = false;
     this.scene.add(this.actualTrail);
-    this.idealLine = this.makeLine(0x64f0a0, 0.85);
+    this.idealLine = this.makeLine(0x23282e, 0.9);
     this.idealLine.visible = false;
     this.scene.add(this.idealLine);
 
@@ -2335,7 +2335,7 @@ export class Game {
       this.idealLine.geometry.dispose();
       this.idealLine.geometry = new THREE.BufferGeometry().setFromPoints(ideal.flight.points.map((p) => p.clone().multiplyScalar(KM)));
       this.idealLine.material = new THREE.LineDashedMaterial({
-        color: 0x64f0a0,
+        color: 0x23282e,
         dashSize: 0.006,
         gapSize: 0.004,
         transparent: true,
