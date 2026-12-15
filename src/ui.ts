@@ -170,6 +170,7 @@ export class Ui {
     game.onWorldProgress = (p) => this.showProgress(`Мир ${p.loaded}/${p.total} тайлов`, p.loaded / p.total);
     game.onRegionProgress = (p) => this.showProgress(`Регион ${p.loaded}/${p.total} тайлов`, p.loaded / p.total);
     game.onFlight = (hud) => this.renderFlight(hud);
+    game.onControlsChanged = (p) => this.syncInputs(p);
     game.onZoom = (spanKm) => { this.zoomVal.textContent = formatKm(spanKm); };
     game.onLanding = (info) => this.showLanding(info);
     document.getElementById('land-next')!.addEventListener('click', () => {

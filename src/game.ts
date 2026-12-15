@@ -219,6 +219,8 @@ export class Game {
   onWorldProgress?: (info: ProgressInfo) => void;
   onRegionProgress?: (info: ProgressInfo) => void;
   onFlight?: (hud: FlightHud) => void;
+  /** параметры изменились клавиатурой — UI обновляет ползунки */
+  onControlsChanged?: (p: ShotParams) => void;
   onZoom?: (spanKm: number) => void;
   onCamMode?: (mode: 'side' | 'far' | 'parcel' | 'launch' | 'finish') => void;
   onLanding?: (info: LandingInfo) => void;
@@ -239,6 +241,8 @@ export class Game {
   private moonBases: City[] = [];
   private aimFocus: 'base' | 'target' = 'base';
   private launchAnimAt = 0;
+  /** нажатые клавиши: A/D — азимут, W/S — угол к горизонту */
+  private keys = new Set<string>();
   private railParcel?: THREE.Mesh;
   private cloudMesh?: THREE.Mesh;
   private cloudTex?: THREE.CanvasTexture;
@@ -314,6 +318,18 @@ export class Game {
     };
     cv.addEventListener('pointerup', endAimDrag, true);
     cv.addEventListener('pointercancel', endAimDrag, true);
+
+    // клавиатура: A/D поворачивают ствол, W/S меняют угол
+    window.addEventListener('keydown', (e) => {
+      if (this.phase !== 'aim' && this.phase !== 'setup') return;
+      const k = e.key.toLowerCase();
+      if (k === 'a' || k === 'd' || k === 'w' || k === 's') {
+        this.keys.add(k);
+        e.preventDefault();
+      }
+    });
+    window.addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
+    window.addEventListener('blur', () => this.keys.clear());
 
     this.controls.addEventListener('start', () => {
       this.userOrbitUntil = Number.POSITIVE_INFINITY;
@@ -2516,6 +2532,18 @@ export class Game {
     const nearGround = this.camera.position.distanceTo(this.controls.target) < 0.02;
     const minRadius = DISPLAY_R * (nearGround ? 1.012 : 1.006);
     if (this.camera.position.length() < minRadius) this.camera.position.setLength(minRadius);
+
+    // клавиатурное наведение: A/D — азимут, W/S — угол к горизонту
+    if ((this.phase === 'aim' || this.phase === 'setup') && this.keys.size > 0) {
+      const dAz = (this.keys.has('d') ? 1 : 0) - (this.keys.has('a') ? 1 : 0);
+      const dEl = (this.keys.has('w') ? 1 : 0) - (this.keys.has('s') ? 1 : 0);
+      if (dAz !== 0 || dEl !== 0) {
+        this.params.azDeg = THREE.MathUtils.clamp(this.params.azDeg + dAz * 45 * dt, -180, 180);
+        this.params.elevDeg = THREE.MathUtils.clamp(this.params.elevDeg + dEl * 30 * dt, 0, 89);
+        this.updateCannonOrientation();
+        this.onControlsChanged?.({ ...this.params });
+      }
+    }
 
     // метка Луны: прицел постоянного размера на экране и всегда к камере
     if (this.target?.name === 'Луна') {
