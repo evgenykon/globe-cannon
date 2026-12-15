@@ -254,6 +254,8 @@ export class Game {
   private impactCity: City | null = null;
   private cineShots = 0;
   private cineNext = 0;
+  /** облёт включается через 3 с после остановки посылки */
+  private cineStart = 0;
   /** нажатые клавиши: A/D — азимут, W/S — угол к горизонту */
   private keys = new Set<string>();
   private railParcel?: THREE.Mesh;
@@ -2443,7 +2445,8 @@ export class Game {
       ? { name: 'Место падения', country: '', lat: ll.lat, lon: ll.lon }
       : null;
     this.cineShots = 0;
-    this.cineNext = performance.now() + 4500;
+    this.cineStart = performance.now() + 950 + 3000; // прокат 0.95 с + 3 с паузы
+    this.cineNext = this.cineStart + 5200;
     if (this.result.flight.impact && !moon) {
       this.showMissArc(this.result.flight.impact, latLonToVec3(this.target.lat, this.target.lon, 1), this.result.missKm);
       if (this.flightCamMode !== 'side') this.deliveryFocus = null;
@@ -2669,7 +2672,7 @@ export class Game {
         // на паузе игрок может вращать камеру сам — тогда не перехватываем управление
         if (performance.now() < this.userOrbitUntil) {
           this.controls.update();
-        } else if (this.phase === 'delivery' && this.result?.flight.impact) {
+        } else if (this.phase === 'delivery' && this.result?.flight.impact && performance.now() > this.cineStart) {
           // кинематографичный показ: общий план → сверху → от цели → у точки падения
           const now = performance.now();
           if (now >= this.cineNext) {
