@@ -2141,9 +2141,9 @@ export class Game {
     // иначе смотрим на трассу из-за цели
     if (sep < DISPLAY_R * 0.05) {
       const fr = localFrame(this.target.lat, this.target.lon);
-      const ang = performance.now() / 1000 * 0.35;
-      const d = 0.022;
-      const el = 0.42;
+      const ang = performance.now() / 1000 * 0.6;
+      const d = 0.05;
+      const el = 0.5;
       return {
         pos: tgt.clone()
           .addScaledVector(fr.north, Math.cos(ang) * d * Math.cos(el))
