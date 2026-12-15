@@ -243,6 +243,9 @@ export class Game {
   private launchAnimAt = 0;
   /** когда последний раз подсыпали дым в точке падения */
   private landingSmokeAt = 0;
+  /** кинематографичные ракурсы сцены результата */
+  private cineShots = 0;
+  private cineNext = 0;
   /** нажатые клавиши: A/D — азимут, W/S — угол к горизонту */
   private keys = new Set<string>();
   private railParcel?: THREE.Mesh;
@@ -2066,6 +2069,39 @@ export class Game {
     this.camera.updateMatrixWorld();
   }
 
+  /** Ракурсы кинематографичного показа места падения */
+  private cinematicPose(idx: number): { pos: THREE.Vector3; target: THREE.Vector3 } | null {
+    const impact = this.result?.flight.impact;
+    if (!impact || !this.target) return null;
+    const tgt = latLonToVec3(this.target.lat, this.target.lon, DISPLAY_R * 1.0005);
+    const upI = impact.clone().normalize();
+    if (idx % 4 === 0) {
+      // общий план: весь шар и обе точки
+      const mid = impact.clone().add(tgt).normalize();
+      return { pos: mid.multiplyScalar(2.9), target: new THREE.Vector3(0, 0, 0) };
+    }
+    if (idx % 4 === 1) {
+      // сверху над местом падения
+      return { pos: impact.clone().addScaledVector(upI, 0.0125), target: impact };
+    }
+    if (idx % 4 === 2) {
+      // от цели: смотрим на место падения
+      const dir = impact.clone().sub(tgt);
+      dir.addScaledVector(upI, -dir.dot(upI));
+      if (dir.lengthSq() < 1e-9) return { pos: impact.clone().addScaledVector(upI, 0.006), target: impact };
+      dir.normalize();
+      return {
+        pos: tgt.clone().addScaledVector(dir, -0.0075).addScaledVector(tgt.clone().normalize(), 0.0032),
+        target: impact,
+      };
+    }
+    // низкий план у самой точки падения
+    return {
+      pos: impact.clone().addScaledVector(upI, 0.0035).addScaledVector(upI.clone().cross(new THREE.Vector3(0, 1, 0)).normalize(), 0.006),
+      target: impact,
+    };
+  }
+
   /** Камера остаётся на своей сфере вокруг пушки, но разворачивается так,
    *  чтобы цель попала в кадр: встаём по той же орбите с противоположной стороны */
   lookAtTarget(): void {
@@ -2343,6 +2379,8 @@ export class Game {
       valid: this.result.valid,
     });
     this.landingSmokeAt = this.result.flight.impact ? performance.now() : 0;
+    this.cineShots = 0;
+    this.cineNext = performance.now() + 4500;
     if (this.result.flight.impact && !moon) {
       this.showMissArc(this.result.flight.impact, latLonToVec3(this.target.lat, this.target.lon, 1), this.result.missKm);
       if (this.flightCamMode !== 'side') this.deliveryFocus = null;
@@ -2568,6 +2606,22 @@ export class Game {
         // на паузе игрок может вращать камеру сам — тогда не перехватываем управление
         if (performance.now() < this.userOrbitUntil) {
           this.controls.update();
+        } else if (this.phase === 'delivery' && this.result?.flight.impact) {
+          // кинематографичный показ: общий план → сверху → от цели → у точки падения
+          const now = performance.now();
+          if (now >= this.cineNext) {
+            this.cineShots++;
+            this.cineNext = now + 5200;
+          }
+          const pose = this.cinematicPose(this.cineShots);
+          if (pose) {
+            const k = 1 - Math.pow(0.06, dt);
+            this.camera.up.set(0, 1, 0);
+            this.camera.position.lerp(pose.pos, k);
+            this.controls.target.lerp(pose.target, k);
+            this.camera.lookAt(this.controls.target);
+            this.controls.update();
+          }
         } else {
           this.returnCameraToBase(dt);
           if (this.focusingBase && this.camera.position.distanceTo(this.aimCameraPose().pos) < 0.002) {
