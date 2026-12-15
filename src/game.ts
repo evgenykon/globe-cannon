@@ -2103,12 +2103,29 @@ export class Game {
     if (perp.lengthSq() < 1e-12) perp.copy(new THREE.Vector3().crossVectors(upI, new THREE.Vector3(0, 1, 0)));
     perp.normalize();
 
-    if (idx % 2 === 0) {
+    if (idx % 3 === 0) {
       // вид сверху над местом падения (~60 км), «верх» — касательный север
       const northI = new THREE.Vector3(0, 1, 0).sub(upI.clone().multiplyScalar(upI.dot(new THREE.Vector3(0, 1, 0))));
       if (northI.lengthSq() < 1e-8) northI.copy(perp);
       northI.normalize();
       return { pos: impact.clone().addScaledVector(upI, 0.0098), target: impact, up: northI };
+    }
+
+    if (idx % 3 === 2) {
+      // вид сбоку: в кадре и точка старта, и цель
+      const start = this.cannonGroup.position;
+      const midBT = start.clone().add(tgt).multiplyScalar(0.5);
+      const midUp = midBT.clone().normalize();
+      const chord = start.clone().sub(tgt);
+      const sideDir = new THREE.Vector3().crossVectors(chord, midUp);
+      if (sideDir.lengthSq() < 1e-12) sideDir.copy(perp);
+      sideDir.normalize();
+      const dist = Math.max(chord.length() * 1.15, 0.04);
+      return {
+        pos: midBT.addScaledVector(sideDir, dist * 0.85).addScaledVector(midUp, dist * 0.38),
+        target: midBT,
+        up: midUp,
+      };
     }
 
     // если посылка легла рядом с целью — кружим камеру вокруг города,
