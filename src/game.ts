@@ -2430,12 +2430,16 @@ export class Game {
               new THREE.BufferGeometry(),
               new THREE.PointsMaterial({
                 map: this.skidTex,
-                size: 0.0011,
+                size: 0.0009,
                 sizeAttenuation: true,
                 transparent: true,
-                opacity: 0.9,
-                depthTest: false,
+                opacity: 0.92,
+                // глубина включена: иначе пятна рисуются поверх самой посылки
+                depthTest: true,
                 depthWrite: false,
+                polygonOffset: true,
+                polygonOffsetFactor: -6,
+                polygonOffsetUnits: -6,
                 color: 0x000000,
               })
             );
@@ -2742,7 +2746,7 @@ export class Game {
                 .clone()
                 .addScaledVector(this.rollDir, d)
                 .addScaledVector(side, jitter)
-                .addScaledVector(upAt, 0.0002)
+                .addScaledVector(upAt, 0.0005)
             );
           }
           this.skidDots.geometry.dispose();
