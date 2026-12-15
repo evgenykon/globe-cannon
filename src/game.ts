@@ -2113,19 +2113,24 @@ export class Game {
       // средний план: середина между целью и точкой падения, сверху-сбоку
       const mid = impact.clone().add(tgt).multiplyScalar(0.5);
       const midUp = mid.clone().normalize();
-      const dist = Math.max(sep * 1.25, 0.03);
+      // высоко над серединой, смотрим на середину: обе точки гарантированно в кадре
+      const dist = Math.max(sep * 1.35, 0.05);
       return {
-        pos: mid.addScaledVector(midUp, dist * 0.48).addScaledVector(perp, dist * 0.8),
+        pos: mid.addScaledVector(midUp, dist * 1.1).addScaledVector(perp, dist * 0.45),
         target: mid,
-        up: upI,
+        up: midUp,
       };
     }
     if (idx % 4 === 2) {
       // вид от цели на место падения
-      const dist = Math.max(sep * 0.5, 0.014);
+      // позади цели вдоль хорды «цель → падение», смотрим на середину трассы
+      const mid3 = impact.clone().add(tgt).multiplyScalar(0.5);
+      const back = tgt.clone().sub(mid3).normalize();
+      if (back.lengthSq() < 1e-9) back.copy(perp);
+      const dist = Math.max(sep * 1.2, 0.045);
       return {
-        pos: tgt.clone().addScaledVector(upT, dist * 0.45).addScaledVector(perp, dist * 0.25),
-        target: impact,
+        pos: tgt.clone().addScaledVector(back, dist).addScaledVector(upT, dist * 0.55),
+        target: mid3,
         up: upT,
       };
     }
