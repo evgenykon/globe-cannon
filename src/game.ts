@@ -1545,7 +1545,7 @@ export class Game {
       new THREE.LineBasicMaterial({ color: 0x4a7c9a, transparent: true, opacity: 0.85 })
     );
     this.barrelPivot.add(this.elevHorizon);
-    this.elevLabel = this.makeTextSprite('0°', 0.0029, '#bfefff');
+    this.elevLabel = this.makeTextSprite('0°', 0.0036, '#bfefff');
     this.barrelPivot.add(this.elevLabel.sprite);
 
     // подпись базы — плоская наклейка на поверхности южнее платформы
@@ -1571,7 +1571,7 @@ export class Game {
     const mid = el / 2;
     // подпись — сбоку от дуги (в стороне от ствола и от баннера сверху)
     // подпись — вплотную к дуге угла, чуть в стороне от линии
-    this.elevLabel.sprite.position.set(-0.0024, Math.sin(mid) * R * 1.06, Math.cos(mid) * R * 1.06);
+    this.elevLabel.sprite.position.set(0.0032, Math.sin(mid) * R * 1.06, Math.cos(mid) * R * 1.06);
     // одна строка: угол · направление · расчётная дальность
     const elRad = (this.params.elevDeg * Math.PI) / 180;
     const vMs = this.params.speed * 1000;
