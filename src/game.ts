@@ -1796,15 +1796,6 @@ export class Game {
     this.golfAttempt = 0;
     this.golfDone = false;
     const pool = shuffle(CITIES.filter((c) => c.name !== base.name));
-    if (mode === 'moon') {
-      const moonLatLon = vec3ToLatLon(MOON_DIR.clone().multiplyScalar(DISPLAY_R));
-      const moonCity: City = { name: 'Луна', country: 'спутник Земли', lat: moonLatLon.lat, lon: moonLatLon.lon };
-      this.moonBases = shuffle(CITIES).slice(0, SCATTER_PARCELS);
-      this.deliveryTargets = new Array(SCATTER_PARCELS).fill(moonCity);
-      await this.setLocation(this.moonBases[0], moonCity);
-      this.onMessage?.(`На Луну: старт ${this.moonBases[0].name} · цель Луна`, 1, SCATTER_PARCELS);
-      return;
-    }
     // пять посылок в раунде: каждая дальше предыдущей, пятая — Луна
     if (mode === 'golf') {
       this.deliveryTargets = [pool[0]];
@@ -1817,7 +1808,8 @@ export class Game {
       [300, 2500],
       [2500, 6500],
       [6500, 12000],
-      [12000, 20000],
+      [12000, 17000],
+      [15000, 20000],
     ];
     const all = shuffle(CITIES.filter((c) => c.name !== base.name));
     const picked: City[] = [];
@@ -1831,11 +1823,7 @@ export class Game {
       const cand = fit.length > 0 ? fit[0] : all.find((c) => !picked.includes(c));
       if (cand) picked.push(cand);
     }
-    const moonLatLon = vec3ToLatLon(MOON_DIR.clone().multiplyScalar(DISPLAY_R));
-    this.deliveryTargets = [
-      ...picked.slice(0, 4),
-      { name: 'Луна', country: 'спутник Земли', lat: moonLatLon.lat, lon: moonLatLon.lon },
-    ];
+    this.deliveryTargets = picked.slice(0, SCATTER_PARCELS);
     await this.setLocation(base, this.deliveryTargets[0]);
     this.onMessage?.(`Следующая посылка: ${this.deliveryTargets[0].name} (${this.deliveryTargets[0].country}) · ${formatCoord(this.deliveryTargets[0].lat, this.deliveryTargets[0].lon)}`, 1, this.deliveryTargets.length);
   }

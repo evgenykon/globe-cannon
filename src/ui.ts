@@ -210,7 +210,6 @@ export class Ui {
     const modes: [GameMode, string, string][] = [
       ['scatter', 'Разбрасывание', 'Пять разных городов — по одной посылке в каждый'],
       ['golf', 'Гольф', `Одна цель. Каждый следующий удар — с места прошлого падения, попадание в ${GOLF_HIT_KM} км`],
-      ['moon', 'На Луну', 'Пять посылок к Луне, каждая — с новой точки на Земле'],
     ];
     this.modeButtons = modes.map(([mode, label, title]) => {
       const b = document.createElement('button');
