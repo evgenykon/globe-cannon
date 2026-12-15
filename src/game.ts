@@ -775,16 +775,16 @@ export class Game {
     this.spawnBurst({
       at: at.clone().addScaledVector(up, 0.0006),
       dir: up,
-      count: 16,
+      count: 14,
       color: 0x9aa0a8,
-      speed: 0.006,
-      spread: 0.35,
+      speed: 0.0048,
+      spread: 0.07,
       dur: 7.5,
-      size0: 0.0022,
-      growth: 0.012,
-      drag: 0.5,
-      lift: 0.00035,
-      alphaMax: 0.22,
+      size0: 0.0008,
+      growth: 0.0035,
+      drag: 0.35,
+      lift: 0.00055,
+      alphaMax: 0.26,
     });
   }
 
