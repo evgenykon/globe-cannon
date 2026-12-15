@@ -244,6 +244,7 @@ export class Game {
   /** когда последний раз подсыпали дым в точке падения */
   private landingSmokeAt = 0;
   /** кинематографичные ракурсы сцены результата */
+  private impactCity: City | null = null;
   private cineShots = 0;
   private cineNext = 0;
   /** нажатые клавиши: A/D — азимут, W/S — угол к горизонту */
@@ -1757,7 +1758,7 @@ export class Game {
     const now = performance.now();
     if (!force && now - this.lastDetailScan < 300) return;
     this.lastDetailScan = now;
-    for (const city of [this.origin, this.target]) {
+    for (const city of [this.origin, this.target, this.impactCity]) {
       if (!city) continue;
       const dist = this.camera.position.distanceTo(latLonToVec3(city.lat, city.lon, DISPLAY_R));
       if (dist > 0.9) {
@@ -2075,31 +2076,35 @@ export class Game {
     if (!impact || !this.target) return null;
     const tgt = latLonToVec3(this.target.lat, this.target.lon, DISPLAY_R * 1.0005);
     const upI = impact.clone().normalize();
+    const upT = tgt.clone().normalize();
+    const sep = impact.distanceTo(tgt); // расстояние цель → падение, в единицах радиуса
+    // перпендикуляр к линии «цель—падение», лежит в касательной плоскости
+    const perp = new THREE.Vector3().crossVectors(impact.clone().sub(tgt), upI);
+    if (perp.lengthSq() < 1e-12) perp.copy(new THREE.Vector3().crossVectors(upI, new THREE.Vector3(0, 1, 0)));
+    perp.normalize();
+
     if (idx % 4 === 0) {
-      // общий план: весь шар и обе точки
+      // общий план: весь шар, обе точки и линии траекторий
       const mid = impact.clone().add(tgt).normalize();
-      return { pos: mid.multiplyScalar(2.9), target: new THREE.Vector3(0, 0, 0) };
+      return { pos: mid.multiplyScalar(3.0), target: new THREE.Vector3(0, 0, 0) };
     }
     if (idx % 4 === 1) {
-      // сверху над местом падения
-      return { pos: impact.clone().addScaledVector(upI, 0.0125), target: impact };
+      // средний план: середина между целью и точкой падения, сверху-сбоку
+      const mid = impact.clone().add(tgt).multiplyScalar(0.5);
+      const midUp = mid.clone().normalize();
+      const dist = Math.max(sep * 0.75, 0.02);
+      return { pos: mid.addScaledVector(midUp, dist * 0.55).addScaledVector(perp, dist * 0.35), target: mid };
     }
     if (idx % 4 === 2) {
-      // от цели: смотрим на место падения
-      const dir = impact.clone().sub(tgt);
-      dir.addScaledVector(upI, -dir.dot(upI));
-      if (dir.lengthSq() < 1e-9) return { pos: impact.clone().addScaledVector(upI, 0.006), target: impact };
-      dir.normalize();
+      // вид от цели на место падения
+      const dist = Math.max(sep * 0.5, 0.014);
       return {
-        pos: tgt.clone().addScaledVector(dir, -0.0075).addScaledVector(tgt.clone().normalize(), 0.0032),
+        pos: tgt.clone().addScaledVector(upT, dist * 0.45).addScaledVector(perp, dist * 0.25),
         target: impact,
       };
     }
-    // низкий план у самой точки падения
-    return {
-      pos: impact.clone().addScaledVector(upI, 0.0035).addScaledVector(upI.clone().cross(new THREE.Vector3(0, 1, 0)).normalize(), 0.006),
-      target: impact,
-    };
+    // сверху над местом падения
+    return { pos: impact.clone().addScaledVector(upI, Math.max(sep * 0.35, 0.0085)), target: impact };
   }
 
   /** Камера остаётся на своей сфере вокруг пушки, но разворачивается так,
@@ -2379,6 +2384,10 @@ export class Game {
       valid: this.result.valid,
     });
     this.landingSmokeAt = this.result.flight.impact ? performance.now() : 0;
+    const ll = this.result.flight.impactLatLon;
+    this.impactCity = ll
+      ? { name: 'Место падения', country: '', lat: ll.lat, lon: ll.lon }
+      : null;
     this.cineShots = 0;
     this.cineNext = performance.now() + 4500;
     if (this.result.flight.impact && !moon) {
