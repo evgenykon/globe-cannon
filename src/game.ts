@@ -777,24 +777,6 @@ export class Game {
 
   /** Дым старта у среза направляющей */
 /** Пыль в точке падения */
-  /** Тонкий столб дыма, который поднимается и рассеивается */
-  private smokeColumn(at: THREE.Vector3): void {
-    const up = at.clone().normalize();
-    this.spawnBurst({
-      at: at.clone().addScaledVector(up, 0.0006),
-      dir: up,
-      count: 14,
-      color: 0x9aa0a8,
-      speed: 0.0048,
-      spread: 0.07,
-      dur: 7.5,
-      size0: 0.0008,
-      growth: 0.0035,
-      drag: 0.35,
-      lift: 0.00055,
-      alphaMax: 0.26,
-    });
-  }
 
   private landingDust(at: THREE.Vector3): void {
     const up = at.clone().normalize();
@@ -2749,10 +2731,9 @@ export class Game {
       this.result?.flight.impact
     ) {
       this.landingSmokeAt = performance.now();
+      // дым убран: остаётся только короткое пылевое облако сразу после касания
       const since = performance.now() - (this.landingAt || 0);
-      const at = this.result.flight.impact.clone().multiplyScalar(KM);
-      if (since < 2600) this.landingDust(at);
-      else this.smokeColumn(at);
+      if (since < 1200) this.landingDust(this.result.flight.impact.clone().multiplyScalar(KM));
     }
 
     // клавиатурное наведение: A/D — азимут, W/S — угол к горизонту
