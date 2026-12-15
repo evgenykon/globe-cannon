@@ -320,15 +320,26 @@ export class Game {
     cv.addEventListener('pointercancel', endAimDrag, true);
 
     // клавиатура: A/D поворачивают ствол, W/S меняют угол
+    // работаем по физическим клавишам (e.code) — раскладка не важна,
+    // поэтому русские Ф/В/Ц/Ы работают так же, как A/D/W/S
+    const KEYMAP: Record<string, string> = {
+      KeyA: 'left', KeyD: 'right', KeyW: 'up', KeyS: 'down',
+      ф: 'left', в: 'right', ц: 'up', ы: 'down',
+    };
+    const keyName = (e: KeyboardEvent): string | undefined =>
+      KEYMAP[e.code] ?? KEYMAP[e.key.toLowerCase()];
     window.addEventListener('keydown', (e) => {
       if (this.phase !== 'aim' && this.phase !== 'setup') return;
-      const k = e.key.toLowerCase();
-      if (k === 'a' || k === 'd' || k === 'w' || k === 's') {
+      const k = keyName(e);
+      if (k) {
         this.keys.add(k);
         e.preventDefault();
       }
     });
-    window.addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
+    window.addEventListener('keyup', (e) => {
+      const k = keyName(e);
+      if (k) this.keys.delete(k);
+    });
     window.addEventListener('blur', () => this.keys.clear());
 
     this.controls.addEventListener('start', () => {
@@ -1554,7 +1565,14 @@ export class Game {
     // подпись — сбоку от дуги (в стороне от ствола и от баннера сверху)
     // подпись — вплотную к дуге угла, чуть в стороне от линии
     this.elevLabel.sprite.position.set(-0.0024, Math.sin(mid) * R * 1.06, Math.cos(mid) * R * 1.06);
-    this.elevLabel.set(`${this.params.elevDeg.toFixed(1)}°`);
+    // одна строка: угол · направление · расчётная дальность
+    const elRad = (this.params.elevDeg * Math.PI) / 180;
+    const vMs = this.params.speed * 1000;
+    const rangeKm = Math.max(0, (vMs * vMs * Math.sin(2 * elRad)) / 9.80665 / 1000);
+    const rangeText = rangeKm >= 1000 ? `${(rangeKm / 1000).toFixed(1)} тыс. км` : `${Math.round(rangeKm)} км`;
+    this.elevLabel.set(
+      `${this.params.elevDeg.toFixed(1)}°   ·   ${this.params.azDeg.toFixed(0)}°   ·   ${rangeText}`
+    );
 
   }
 
@@ -2535,8 +2553,8 @@ export class Game {
 
     // клавиатурное наведение: A/D — азимут, W/S — угол к горизонту
     if ((this.phase === 'aim' || this.phase === 'setup') && this.keys.size > 0) {
-      const dAz = (this.keys.has('d') ? 1 : 0) - (this.keys.has('a') ? 1 : 0);
-      const dEl = (this.keys.has('w') ? 1 : 0) - (this.keys.has('s') ? 1 : 0);
+      const dAz = (this.keys.has('right') ? 1 : 0) - (this.keys.has('left') ? 1 : 0);
+      const dEl = (this.keys.has('up') ? 1 : 0) - (this.keys.has('down') ? 1 : 0);
       if (dAz !== 0 || dEl !== 0) {
         this.params.azDeg = THREE.MathUtils.clamp(this.params.azDeg + dAz * 45 * dt, -180, 180);
         this.params.elevDeg = THREE.MathUtils.clamp(this.params.elevDeg + dEl * 30 * dt, 0, 89);
