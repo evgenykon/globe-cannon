@@ -280,6 +280,7 @@ export class Ui {
       const el = e.target as HTMLElement;
       if (el.closest('#to-base')) this.game.focusBase();
       else if (el.closest('#to-target')) this.game.focusTarget();
+      else if (el.closest('#look-target')) this.game.lookAtTarget();
     });
     this.camsEl = document.getElementById('cams')!;
     this.camsEl.querySelectorAll('button').forEach((btn) => {
@@ -357,7 +358,7 @@ export class Ui {
     const baseName = origin.name;
     this.infoBox.innerHTML = `
       <div class="info-line"><span class="k">База</span><span class="v pin-v">${baseName}<button id="to-base" class="pin-btn" title="К старту"><svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><circle cx="8" cy="8" r="5.4" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M8 0.6v3.2M8 12.2v3.2M0.6 8h3.2M12.2 8h3.2" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg></button></span></div>
-      <div class="info-line"><span class="k">Получатель</span><span class="v accent pin-v">${target.name}<button id="to-target" class="pin-btn" title="К цели"><svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><circle cx="8" cy="8" r="5.4" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M8 0.6v3.2M8 12.2v3.2M0.6 8h3.2M12.2 8h3.2" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/><circle cx="8" cy="8" r="1.4" fill="currentColor"/></svg></button></span></div>
+      <div class="info-line"><span class="k">Получатель</span><span class="v accent pin-v">${target.name}<button id="look-target" class="pin-btn" title="Смотреть на цель"><svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M1 8c2.4-3.2 4.8-4.8 7-4.8S12.6 4.8 15 8c-2.4 3.2-4.8 4.8-7 4.8S3.4 11.2 1 8z" fill="none" stroke="currentColor" stroke-width="1.1"/><circle cx="8" cy="8" r="2" fill="currentColor"/></svg></button><button id="to-target" class="pin-btn" title="К цели"><svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><circle cx="8" cy="8" r="5.4" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M8 0.6v3.2M8 12.2v3.2M0.6 8h3.2M12.2 8h3.2" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/><circle cx="8" cy="8" r="1.4" fill="currentColor"/></svg></button></span></div>
       <div class="info-line"><span class="k">По глобусу</span><span class="v">${formatKm(info.distanceKm)}</span></div>
       <div class="info-line"><span class="k">Направление ствола</span><span class="v">${this.game.getParams().azDeg.toFixed(1)}°</span></div>
       ${round.mode === 'golf'

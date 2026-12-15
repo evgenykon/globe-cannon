@@ -2064,6 +2064,17 @@ export class Game {
     this.camera.updateMatrixWorld();
   }
 
+  /** Повернуть камеру с текущего места на цель, не сдвигая её */
+  lookAtTarget(): void {
+    if (!this.target) return;
+    const pos = latLonToVec3(this.target.lat, this.target.lon, DISPLAY_R * 1.0005);
+    this.aimFocus = 'target';
+    this.deliveryFocus = null;
+    this.controls.target.copy(pos);
+    this.camera.lookAt(pos);
+    this.controls.update();
+  }
+
   /** Переехать камерой к цели (кнопка у названия получателя) */
   focusTarget(): void {
     if (!this.target) return;
