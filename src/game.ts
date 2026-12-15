@@ -2120,6 +2120,15 @@ export class Game {
       const sideDir = new THREE.Vector3().crossVectors(chord, midUp);
       if (sideDir.lengthSq() < 1e-12) sideDir.copy(perp);
       sideDir.normalize();
+      // при большом разбросе показываем весь шар с линиями — так ничего не «улетает»
+      if (chord.length() > 0.15) {
+        const upBase = this.origin ? localFrame(this.origin.lat, this.origin.lon).up : new THREE.Vector3(0, 1, 0);
+        return {
+          pos: upBase.clone().multiplyScalar(1.85).addScaledVector(sideDir, 0.55),
+          target: new THREE.Vector3(0, 0, 0),
+          up: upBase,
+        };
+      }
       const dist = Math.max(chord.length() * 1.15, 0.04);
       return {
         pos: midBT.addScaledVector(sideDir, dist * 0.85).addScaledVector(midUp, dist * 0.38),
@@ -2145,6 +2154,14 @@ export class Game {
       };
     }
 
+    // при большом промахе — общий план со стороны цели, иначе смотрим трассу
+    if (sep > 0.15) {
+      return {
+        pos: upT.clone().multiplyScalar(1.85).addScaledVector(perp, 0.55),
+        target: new THREE.Vector3(0, 0, 0),
+        up: upT,
+      };
+    }
     const mid = impact.clone().add(tgt).multiplyScalar(0.5);
     const back = tgt.clone().sub(mid).normalize();
     if (back.lengthSq() < 1e-9) back.copy(perp);
