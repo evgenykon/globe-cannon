@@ -2100,83 +2100,30 @@ export class Game {
   private cinematicPose(idx: number): { pos: THREE.Vector3; target: THREE.Vector3; up: THREE.Vector3 } | null {
     const rawImpact = this.result?.flight.impact;
     if (!rawImpact || !this.target) return null;
-    const impact = rawImpact.clone().multiplyScalar(KM);
-    const tgt = latLonToVec3(this.target.lat, this.target.lon, DISPLAY_R * 1.0005);
-    const upI = impact.clone().normalize();
-    const upT = tgt.clone().normalize();
-    const sep = impact.distanceTo(tgt);
-    const perp = new THREE.Vector3().crossVectors(impact.clone().sub(tgt), upI);
-    if (perp.lengthSq() < 1e-12) perp.copy(new THREE.Vector3().crossVectors(upI, new THREE.Vector3(0, 1, 0)));
-    perp.normalize();
+    // все ракурсы целятся в посылку (она может быть смещена прокатом)
+    const focus = this.projectile.visible
+      ? this.projectile.position.clone()
+      : rawImpact.clone().multiplyScalar(KM);
+    const upF = focus.clone().normalize();
+    const northF = new THREE.Vector3(0, 1, 0).sub(upF.clone().multiplyScalar(upF.dot(new THREE.Vector3(0, 1, 0))));
+    if (northF.lengthSq() < 1e-8) northF.copy(new THREE.Vector3().crossVectors(upF, new THREE.Vector3(1, 0, 0)));
+    northF.normalize();
+    const eastF = new THREE.Vector3().crossVectors(northF, upF).normalize();
 
     if (idx % 3 === 0) {
-      // вид сверху над местом падения (~60 км), «верх» — касательный север
-      const northI = new THREE.Vector3(0, 1, 0).sub(upI.clone().multiplyScalar(upI.dot(new THREE.Vector3(0, 1, 0))));
-      if (northI.lengthSq() < 1e-8) northI.copy(perp);
-      northI.normalize();
-      return { pos: impact.clone().addScaledVector(upI, 0.0098), target: impact, up: northI };
+      // сверху: 200 км над посылкой, кадр ~150 км
+      return { pos: focus.clone().addScaledVector(upF, 0.032), target: focus, up: northF };
     }
-
-    if (idx % 3 === 2) {
-      // вид сбоку: в кадре и точка старта, и цель
-      const start = this.cannonGroup.position;
-      const midBT = start.clone().add(tgt).multiplyScalar(0.5);
-      const midUp = midBT.clone().normalize();
-      const chord = start.clone().sub(tgt);
-      const sideDir = new THREE.Vector3().crossVectors(chord, midUp);
-      if (sideDir.lengthSq() < 1e-12) sideDir.copy(perp);
-      sideDir.normalize();
-      // при большом разбросе показываем весь шар с линиями — так ничего не «улетает»
-      if (chord.length() > 0.15) {
-        const upBase = this.origin ? localFrame(this.origin.lat, this.origin.lon).up : new THREE.Vector3(0, 1, 0);
-        return {
-          pos: upBase.clone().multiplyScalar(1.85).addScaledVector(sideDir, 0.55),
-          target: new THREE.Vector3(0, 0, 0),
-          up: upBase,
-        };
-      }
-      const dist = Math.max(chord.length() * 1.15, 0.04);
+    if (idx % 3 === 1) {
+      // косой план: 90 км вверх и 160 км вбок, посылка в центре
       return {
-        pos: midBT.addScaledVector(sideDir, dist * 0.85).addScaledVector(midUp, dist * 0.38),
-        target: midBT,
-        up: midUp,
+        pos: focus.clone().addScaledVector(upF, 0.014).addScaledVector(eastF, 0.025),
+        target: focus,
+        up: upF,
       };
     }
-
-    // если посылка легла рядом с целью — кружим камеру вокруг города,
-    // иначе смотрим на трассу из-за цели
-    if (sep < DISPLAY_R * 0.05) {
-      const fr = localFrame(this.target.lat, this.target.lon);
-      const ang = performance.now() / 1000 * 0.6;
-      const d = 0.05;
-      const el = 0.5;
-      return {
-        pos: tgt.clone()
-          .addScaledVector(fr.north, Math.cos(ang) * d * Math.cos(el))
-          .addScaledVector(fr.east, Math.sin(ang) * d * Math.cos(el))
-          .addScaledVector(fr.up, d * Math.sin(el)),
-        target: tgt,
-        up: fr.up,
-      };
-    }
-
-    // при большом промахе — общий план со стороны цели, иначе смотрим трассу
-    if (sep > 0.15) {
-      return {
-        pos: upT.clone().multiplyScalar(1.85).addScaledVector(perp, 0.55),
-        target: new THREE.Vector3(0, 0, 0),
-        up: upT,
-      };
-    }
-    const mid = impact.clone().add(tgt).multiplyScalar(0.5);
-    const back = tgt.clone().sub(mid).normalize();
-    if (back.lengthSq() < 1e-9) back.copy(perp);
-    const dist = Math.max(sep * 1.2, 0.045);
-    return {
-      pos: tgt.clone().addScaledVector(back, dist).addScaledVector(upT, dist * 0.55),
-      target: mid,
-      up: upT,
-    };
+    // общий план: весь шар, но камера смотрит на посылку
+    return { pos: upF.clone().multiplyScalar(1.9).addScaledVector(northF, 0.35), target: focus, up: northF };
   }
 
   /** Камера остаётся на своей сфере вокруг пушки, но разворачивается так,
