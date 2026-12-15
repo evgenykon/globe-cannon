@@ -2098,51 +2098,28 @@ export class Game {
     const tgt = latLonToVec3(this.target.lat, this.target.lon, DISPLAY_R * 1.0005);
     const upI = impact.clone().normalize();
     const upT = tgt.clone().normalize();
-    const sep = impact.distanceTo(tgt); // расстояние цель → падение, в единицах радиуса
-    // перпендикуляр к линии «цель—падение», лежит в касательной плоскости
+    const sep = impact.distanceTo(tgt);
     const perp = new THREE.Vector3().crossVectors(impact.clone().sub(tgt), upI);
     if (perp.lengthSq() < 1e-12) perp.copy(new THREE.Vector3().crossVectors(upI, new THREE.Vector3(0, 1, 0)));
     perp.normalize();
 
-    if (idx % 4 === 0) {
-      // общий план: весь шар, обе точки и линии траекторий
-      const mid = impact.clone().add(tgt).normalize();
-      return { pos: mid.multiplyScalar(3.0), target: new THREE.Vector3(0, 0, 0), up: new THREE.Vector3(0, 1, 0) };
+    if (idx % 2 === 0) {
+      // вид сверху над местом падения (~60 км), «верх» — касательный север
+      const northI = new THREE.Vector3(0, 1, 0).sub(upI.clone().multiplyScalar(upI.dot(new THREE.Vector3(0, 1, 0))));
+      if (northI.lengthSq() < 1e-8) northI.copy(perp);
+      northI.normalize();
+      return { pos: impact.clone().addScaledVector(upI, 0.0098), target: impact, up: northI };
     }
-    if (idx % 4 === 1) {
-      // средний план: середина между целью и точкой падения, сверху-сбоку
-      const mid = impact.clone().add(tgt).multiplyScalar(0.5);
-      const midUp = mid.clone().normalize();
-      // высоко над серединой, смотрим на середину: обе точки гарантированно в кадре
-      // фиксированная средняя высота (~500 км) над серединой трассы
-      return {
-        pos: mid.addScaledVector(midUp, 0.078).addScaledVector(perp, 0.03),
-        target: mid,
-        up: midUp,
-      };
-    }
-    if (idx % 4 === 2) {
-      // вид от цели на место падения
-      // позади цели вдоль хорды «цель → падение», смотрим на середину трассы
-      const mid3 = impact.clone().add(tgt).multiplyScalar(0.5);
-      const back = tgt.clone().sub(mid3).normalize();
-      if (back.lengthSq() < 1e-9) back.copy(perp);
-      const dist = Math.max(sep * 1.2, 0.045);
-      return {
-        pos: tgt.clone().addScaledVector(back, dist).addScaledVector(upT, dist * 0.55),
-        target: mid3,
-        up: upT,
-      };
-    }
-    // сверху над местом падения
-    // для вида сверху «верх» камеры — касательный север, иначе ориентация вырождается
-    const northI = new THREE.Vector3(0, 1, 0).sub(upI.clone().multiplyScalar(upI.dot(new THREE.Vector3(0, 1, 0))));
-    if (northI.lengthSq() < 1e-8) northI.copy(perp);
-    northI.normalize();
+
+    // вид от цели: позади города вдоль хорды «цель → падение», смотрим на середину трассы
+    const mid = impact.clone().add(tgt).multiplyScalar(0.5);
+    const back = tgt.clone().sub(mid).normalize();
+    if (back.lengthSq() < 1e-9) back.copy(perp);
+    const dist = Math.max(sep * 1.2, 0.045);
     return {
-      pos: impact.clone().addScaledVector(upI, 0.0098), // ~60 км над точкой падения
-      target: impact,
-      up: northI,
+      pos: tgt.clone().addScaledVector(back, dist).addScaledVector(upT, dist * 0.55),
+      target: mid,
+      up: upT,
     };
   }
 
