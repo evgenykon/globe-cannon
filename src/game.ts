@@ -2072,8 +2072,9 @@ export class Game {
 
   /** Ракурсы кинематографичного показа места падения */
   private cinematicPose(idx: number): { pos: THREE.Vector3; target: THREE.Vector3 } | null {
-    const impact = this.result?.flight.impact;
-    if (!impact || !this.target) return null;
+    const rawImpact = this.result?.flight.impact;
+    if (!rawImpact || !this.target) return null;
+    const impact = rawImpact.clone().multiplyScalar(KM);
     const tgt = latLonToVec3(this.target.lat, this.target.lon, DISPLAY_R * 1.0005);
     const upI = impact.clone().normalize();
     const upT = tgt.clone().normalize();
@@ -2661,7 +2662,7 @@ export class Game {
       this.result?.flight.impact
     ) {
       this.landingSmokeAt = performance.now();
-      this.landingDust(this.result.flight.impact);
+      this.landingDust(this.result.flight.impact.clone().multiplyScalar(KM));
     }
 
     // клавиатурное наведение: A/D — азимут, W/S — угол к горизонту
