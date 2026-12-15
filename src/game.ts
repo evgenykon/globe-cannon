@@ -1571,14 +1571,14 @@ export class Game {
     const mid = el / 2;
     // подпись — сбоку от дуги (в стороне от ствола и от баннера сверху)
     // подпись — вплотную к дуге угла, чуть в стороне от линии
-    this.elevLabel.sprite.position.set(0.0032, Math.sin(mid) * R * 1.06, Math.cos(mid) * R * 1.06);
+    this.elevLabel.sprite.position.set(-0.0058, Math.sin(mid) * R * 1.06, Math.cos(mid) * R * 1.06);
     // одна строка: угол · направление · расчётная дальность
     const elRad = (this.params.elevDeg * Math.PI) / 180;
     const vMs = this.params.speed * 1000;
     const rangeKm = Math.max(0, (vMs * vMs * Math.sin(2 * elRad)) / 9.80665 / 1000);
     const rangeText = rangeKm >= 1000 ? `${(rangeKm / 1000).toFixed(1)} тыс. км` : `${Math.round(rangeKm)} км`;
     this.elevLabel.set(
-      `${this.params.elevDeg.toFixed(1)}°   ·   ${this.params.azDeg.toFixed(0)}°   ·   ${rangeText}`
+      `${this.params.elevDeg.toFixed(0)}° · ${this.params.azDeg.toFixed(0)}° · ${rangeText}`
     );
 
   }
