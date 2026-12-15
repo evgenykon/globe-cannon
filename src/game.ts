@@ -799,16 +799,16 @@ export class Game {
     this.spawnBurst({
       at,
       dir: up.clone().multiplyScalar(0.35).addScaledVector(new THREE.Vector3(0, 1, 0), 0.05).normalize(),
-      count: 90,
-      color: 0xdccdb0,
-      speed: 0.016,
-      spread: 1.6,
-      dur: 3.4,
-      size0: 0.006,
-      growth: 0.016,
-      drag: 1.6,
+      count: 52,
+      color: 0xd8cdb8,
+      speed: 0.011,
+      spread: 1.15,
+      dur: 3.0,
+      size0: 0.0038,
+      growth: 0.010,
+      drag: 1.7,
       lift: 0.00012,
-      alphaMax: 0.34,
+      alphaMax: 0.19,
     });
   }
 
