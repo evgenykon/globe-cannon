@@ -1538,7 +1538,7 @@ export class Game {
       new THREE.LineBasicMaterial({ color: 0x4a7c9a, transparent: true, opacity: 0.85 })
     );
     this.barrelPivot.add(this.elevHorizon);
-    this.elevLabel = this.makeTextSprite('0°', 0.0015, '#bfefff');
+    this.elevLabel = this.makeTextSprite('0°', 0.0029, '#bfefff');
     this.barrelPivot.add(this.elevLabel.sprite);
 
     // подпись базы — плоская наклейка на поверхности южнее платформы
