@@ -2742,7 +2742,7 @@ export class Game {
                 .clone()
                 .addScaledVector(this.rollDir, d)
                 .addScaledVector(side, jitter)
-                .addScaledVector(upAt, 0.0012)
+                .addScaledVector(upAt, 0.0002)
             );
           }
           this.skidDots.geometry.dispose();
