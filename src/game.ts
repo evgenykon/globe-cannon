@@ -243,6 +243,7 @@ export class Game {
   private launchAnimAt = 0;
   /** когда последний раз подсыпали дым в точке падения */
   private landingSmokeAt = 0;
+  private landingAt = 0;
   /** кинематографичные ракурсы сцены результата */
   private impactCity: City | null = null;
   private cineShots = 0;
@@ -768,6 +769,25 @@ export class Game {
 
   /** Дым старта у среза направляющей */
 /** Пыль в точке падения */
+  /** Тонкий столб дыма, который поднимается и рассеивается */
+  private smokeColumn(at: THREE.Vector3): void {
+    const up = at.clone().normalize();
+    this.spawnBurst({
+      at: at.clone().addScaledVector(up, 0.0006),
+      dir: up,
+      count: 16,
+      color: 0x9aa0a8,
+      speed: 0.006,
+      spread: 0.35,
+      dur: 7.5,
+      size0: 0.0022,
+      growth: 0.012,
+      drag: 0.5,
+      lift: 0.00035,
+      alphaMax: 0.22,
+    });
+  }
+
   private landingDust(at: THREE.Vector3): void {
     const up = at.clone().normalize();
     this.spawnBurst({
@@ -2093,9 +2113,9 @@ export class Game {
       // средний план: середина между целью и точкой падения, сверху-сбоку
       const mid = impact.clone().add(tgt).multiplyScalar(0.5);
       const midUp = mid.clone().normalize();
-      const dist = Math.max(sep * 0.75, 0.02);
+      const dist = Math.max(sep * 1.25, 0.03);
       return {
-        pos: mid.addScaledVector(midUp, dist * 0.55).addScaledVector(perp, dist * 0.35),
+        pos: mid.addScaledVector(midUp, dist * 0.48).addScaledVector(perp, dist * 0.8),
         target: mid,
         up: upI,
       };
@@ -2398,6 +2418,8 @@ export class Game {
       valid: this.result.valid,
     });
     this.landingSmokeAt = this.result.flight.impact ? performance.now() : 0;
+    this.landingAt = performance.now();
+    if (this.result.flight.impact) this.landingDust(this.result.flight.impact.clone().multiplyScalar(KM));
     const ll = this.result.flight.impactLatLon;
     this.impactCity = ll
       ? { name: 'Место падения', country: '', lat: ll.lat, lon: ll.lon }
@@ -2675,7 +2697,10 @@ export class Game {
       this.result?.flight.impact
     ) {
       this.landingSmokeAt = performance.now();
-      this.landingDust(this.result.flight.impact.clone().multiplyScalar(KM));
+      const since = performance.now() - (this.landingAt || 0);
+      const at = this.result.flight.impact.clone().multiplyScalar(KM);
+      if (since < 2600) this.landingDust(at);
+      else this.smokeColumn(at);
     }
 
     // клавиатурное наведение: A/D — азимут, W/S — угол к горизонту
