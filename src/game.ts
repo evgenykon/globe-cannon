@@ -2064,14 +2064,32 @@ export class Game {
     this.camera.updateMatrixWorld();
   }
 
-  /** Повернуть камеру с текущего места на цель, не сдвигая её */
+  /** Камера остаётся на своей сфере вокруг пушки, но разворачивается так,
+   *  чтобы цель попала в кадр: встаём по той же орбите с противоположной стороны */
   lookAtTarget(): void {
-    if (!this.target) return;
-    const pos = latLonToVec3(this.target.lat, this.target.lon, DISPLAY_R * 1.0005);
-    this.aimFocus = 'target';
+    if (!this.target || !this.origin) return;
+    const { up } = localFrame(this.origin.lat, this.origin.lon);
+    const base = this.cannonGroup.position;
+    const tgt = latLonToVec3(this.target.lat, this.target.lon, DISPLAY_R * 1.0005);
+    const d = this.camera.position.distanceTo(base);
+    const el = THREE.MathUtils.clamp(
+      Math.asin(THREE.MathUtils.clamp(this.camera.position.clone().sub(base).normalize().dot(up), -1, 1)),
+      THREE.MathUtils.degToRad(12),
+      THREE.MathUtils.degToRad(82)
+    );
+    const toTgt = tgt.clone().sub(base);
+    const horiz = toTgt.clone().addScaledVector(up, -toTgt.dot(up));
+    if (horiz.lengthSq() < 1e-9) return;
+    horiz.normalize();
+    this.aimFocus = 'base';
     this.deliveryFocus = null;
-    this.controls.target.copy(pos);
-    this.camera.lookAt(pos);
+    this.camera.up.copy(up);
+    this.camera
+      .position.copy(base)
+      .addScaledVector(horiz, -d * Math.cos(el))
+      .addScaledVector(up, d * Math.sin(el));
+    this.controls.target.copy(base);
+    this.camera.lookAt(base);
     this.controls.update();
   }
 
