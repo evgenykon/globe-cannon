@@ -404,7 +404,7 @@ export class Game {
     this.scene.add(this.rangeLabel.sprite);
 
     this.actualTrailGeom = new THREE.BufferGeometry();
-    this.actualTrail = new THREE.Line(this.actualTrailGeom, new THREE.LineBasicMaterial({ color: 0xffc447 }));
+    this.actualTrail = new THREE.Line(this.actualTrailGeom, new THREE.LineBasicMaterial({ color: 0x2b3138 }));
     this.actualTrail.frustumCulled = false;
     this.actualTrail.visible = false;
     this.scene.add(this.actualTrail);
@@ -452,7 +452,7 @@ export class Game {
     this.buildGauges();
     this.missLine = new THREE.Line(
       new THREE.BufferGeometry(),
-      new THREE.LineDashedMaterial({ color: 0xffc447, dashSize: 0.004, gapSize: 0.003, transparent: true, opacity: 0.95 })
+      new THREE.LineDashedMaterial({ color: 0x23282e, dashSize: 0.004, gapSize: 0.003, transparent: true, opacity: 0.9 })
     );
     this.missLine.frustumCulled = false;
     this.missLine.visible = false;
