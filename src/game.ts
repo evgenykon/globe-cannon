@@ -244,6 +244,12 @@ export class Game {
   /** когда последний раз подсыпали дым в точке падения */
   private landingSmokeAt = 0;
   private landingAt = 0;
+  /** прокат посылки после касания: старт, направление, длина, время начала */
+  private rollFrom: THREE.Vector3 | null = null;
+  private rollDir: THREE.Vector3 | null = null;
+  private rollLen = 0;
+  private rollT0 = 0;
+  private skidLine?: THREE.Line;
   /** кинематографичные ракурсы сцены результата */
   private impactCity: City | null = null;
   private cineShots = 0;
@@ -2451,7 +2457,40 @@ export class Game {
     });
     this.landingSmokeAt = this.result.flight.impact ? performance.now() : 0;
     this.landingAt = performance.now();
-    if (this.result.flight.impact) this.landingDust(this.result.flight.impact.clone().multiplyScalar(KM));
+    if (this.result.flight.impact) {
+      const at = this.result.flight.impact.clone().multiplyScalar(KM);
+      this.landingDust(at.clone());
+      // направление и скорость в момент касания — по двум последним точкам трассы
+      const pts = this.result.flight.points;
+      const n = pts.length;
+      if (n > 2) {
+        const a = pts[n - 2].clone().multiplyScalar(KM);
+        const b = pts[n - 1].clone().multiplyScalar(KM);
+        const dir = b.sub(a);
+        const upAt = at.clone().normalize();
+        dir.addScaledVector(upAt, -dir.dot(upAt)); // по касательной
+        const speed = dir.length(); // в единицах радиуса за шаг выборки
+        if (dir.lengthSq() > 1e-14) {
+          this.rollDir = dir.normalize();
+          this.rollLen = THREE.MathUtils.clamp(speed * 6, 0.0003, 0.0045);
+          this.rollFrom = at.clone();
+          this.rollT0 = performance.now();
+          // след: линия по поверхности от точки касания до места остановки
+          if (!this.skidLine) {
+            this.skidLine = new THREE.Line(
+              new THREE.BufferGeometry(),
+              new THREE.LineBasicMaterial({ color: 0x0a0a0a, transparent: true, opacity: 0.75 })
+            );
+            this.skidLine.frustumCulled = false;
+            this.skidLine.renderOrder = 19;
+            this.scene.add(this.skidLine);
+          }
+          this.skidLine.visible = true;
+          this.skidLine.geometry.dispose();
+          this.skidLine.geometry = new THREE.BufferGeometry().setFromPoints([at.clone(), at.clone()]);
+        }
+      }
+    }
     const ll = this.result.flight.impactLatLon;
     this.impactCity = ll
       ? { name: 'Место падения', country: '', lat: ll.lat, lon: ll.lon }
@@ -2721,17 +2760,31 @@ export class Game {
     const minRadius = DISPLAY_R * (nearGround ? 1.012 : 1.006);
     if (this.camera.position.length() < minRadius) this.camera.position.setLength(minRadius);
 
-    // посылка лежит в месте падения, пока открыта сцена результата
+    // посылка катится по поверхности после касания и оставляет чёрный след
     if (this.phase === 'delivery' && this.result?.flight.impact) {
       const at = this.result.flight.impact.clone().multiplyScalar(KM);
       const upAt = at.clone().normalize();
+      let pos = at.clone();
+      if (this.rollFrom && this.rollDir) {
+        const k = THREE.MathUtils.clamp((performance.now() - this.rollT0) / 950, 0, 1);
+        const ease = 1 - Math.pow(1 - k, 3); // быстро стартует, мягко останавливается
+        pos = this.rollFrom.clone().addScaledVector(this.rollDir, this.rollLen * ease);
+        if (this.skidLine) {
+          const a = this.rollFrom.clone().addScaledVector(upAt, 0.00035);
+          const b = pos.clone().addScaledVector(upAt, 0.00035);
+          this.skidLine.geometry.dispose();
+          this.skidLine.geometry = new THREE.BufferGeometry().setFromPoints([a, b]);
+        }
+      }
+      const stopPos = pos.clone().addScaledVector(upAt, 0.0003);
       this.projectile.visible = true;
       this.projectileGlow.visible = false;
-      this.projectile.position.copy(at).addScaledVector(upAt, 0.0003);
-      const camDist = this.camera.position.distanceTo(this.projectile.position);
+      this.projectile.position.copy(stopPos);
+      const camDist = this.camera.position.distanceTo(stopPos);
       const pxPerUnit = (2 * Math.tan((this.camera.fov * Math.PI) / 360) * camDist) / (this.renderer.domElement.clientHeight || 600);
       this.projectile.scale.setScalar(Math.max(18 * pxPerUnit, 0.00035) / 0.008);
-      this.projectile.rotation.set(0.45, 0.8, 0.15);
+      const rolled = this.rollFrom ? THREE.MathUtils.clamp((performance.now() - this.rollT0) / 950, 0, 1) : 1;
+      this.projectile.rotation.set(0.45 + rolled * 1.6, 0.8, 0.15 + rolled * 0.9);
     }
 
     // дым в точке падения — подсыпаем, пока показывается сцена результата
