@@ -2721,6 +2721,19 @@ export class Game {
     const minRadius = DISPLAY_R * (nearGround ? 1.012 : 1.006);
     if (this.camera.position.length() < minRadius) this.camera.position.setLength(minRadius);
 
+    // посылка лежит в месте падения, пока открыта сцена результата
+    if (this.phase === 'delivery' && this.result?.flight.impact) {
+      const at = this.result.flight.impact.clone().multiplyScalar(KM);
+      const upAt = at.clone().normalize();
+      this.projectile.visible = true;
+      this.projectileGlow.visible = false;
+      this.projectile.position.copy(at).addScaledVector(upAt, 0.0003);
+      const camDist = this.camera.position.distanceTo(this.projectile.position);
+      const pxPerUnit = (2 * Math.tan((this.camera.fov * Math.PI) / 360) * camDist) / (this.renderer.domElement.clientHeight || 600);
+      this.projectile.scale.setScalar(Math.max(18 * pxPerUnit, 0.00035) / 0.008);
+      this.projectile.rotation.set(0.45, 0.8, 0.15);
+    }
+
     // дым в точке падения — подсыпаем, пока показывается сцена результата
     if (
       this.phase === 'delivery' &&
