@@ -249,7 +249,7 @@ export class Game {
   private rollDir: THREE.Vector3 | null = null;
   private rollLen = 0;
   private rollT0 = 0;
-  private skidLine?: THREE.Line;
+  private skidMesh?: THREE.Mesh;
   /** кинематографичные ракурсы сцены результата */
   private impactCity: City | null = null;
   private cineShots = 0;
@@ -2411,18 +2411,22 @@ export class Game {
           this.rollFrom = at.clone();
           this.rollT0 = performance.now();
           // след: линия по поверхности от точки касания до места остановки
-          if (!this.skidLine) {
-            this.skidLine = new THREE.Line(
+          if (!this.skidMesh) {
+            this.skidMesh = new THREE.Mesh(
               new THREE.BufferGeometry(),
-              new THREE.LineBasicMaterial({ color: 0x0a0a0a, transparent: true, opacity: 0.75 })
+              new THREE.MeshBasicMaterial({
+                color: 0x0b0b0c,
+                transparent: true,
+                opacity: 0.85,
+                side: THREE.DoubleSide,
+                depthWrite: false,
+              })
             );
-            this.skidLine.frustumCulled = false;
-            this.skidLine.renderOrder = 19;
-            this.scene.add(this.skidLine);
+            this.skidMesh.frustumCulled = false;
+            this.skidMesh.renderOrder = 19;
+            this.scene.add(this.skidMesh);
           }
-          this.skidLine.visible = true;
-          this.skidLine.geometry.dispose();
-          this.skidLine.geometry = new THREE.BufferGeometry().setFromPoints([at.clone(), at.clone()]);
+          this.skidMesh.visible = true;
         }
       }
     }
@@ -2705,11 +2709,23 @@ export class Game {
         const k = THREE.MathUtils.clamp((performance.now() - this.rollT0) / 950, 0, 1);
         const ease = 1 - Math.pow(1 - k, 3); // быстро стартует, мягко останавливается
         pos = this.rollFrom.clone().addScaledVector(this.rollDir, this.rollLen * ease);
-        if (this.skidLine) {
-          const a = this.rollFrom.clone().addScaledVector(upAt, 0.00035);
-          const b = pos.clone().addScaledVector(upAt, 0.00035);
-          this.skidLine.geometry.dispose();
-          this.skidLine.geometry = new THREE.BufferGeometry().setFromPoints([a, b]);
+        if (this.skidMesh) {
+          const lift = 0.0019; // выше патча карты (~1.0016 R), иначе след скрыт
+          const a = this.rollFrom.clone().addScaledVector(upAt, lift);
+          const b = pos.clone().addScaledVector(upAt, lift);
+          const along = b.clone().sub(a);
+          if (along.lengthSq() > 1e-12) {
+            const side = new THREE.Vector3().crossVectors(along, upAt).normalize();
+            const w = 0.00045;
+            const a1 = a.clone().addScaledVector(side, w);
+            const a2 = a.clone().addScaledVector(side, -w);
+            const b1 = b.clone().addScaledVector(side, w);
+            const b2 = b.clone().addScaledVector(side, -w);
+            const geo = new THREE.BufferGeometry().setFromPoints([a1, a2, b1, b2]);
+            geo.setIndex([0, 1, 2, 1, 3, 2]);
+            this.skidMesh.geometry.dispose();
+            this.skidMesh.geometry = geo;
+          }
         }
       }
       const stopPos = pos.clone().addScaledVector(upAt, 0.0003);
