@@ -324,12 +324,19 @@ export class Game {
     // поэтому русские Ф/В/Ц/Ы работают так же, как A/D/W/S
     const KEYMAP: Record<string, string> = {
       KeyA: 'left', KeyD: 'right', KeyW: 'up', KeyS: 'down',
-      ф: 'left', в: 'right', ц: 'up', ы: 'down',
+      KeyQ: 'slower', KeyE: 'faster',
+      ф: 'left', в: 'right', ц: 'up', ы: 'down', й: 'slower', у: 'faster',
     };
     const keyName = (e: KeyboardEvent): string | undefined =>
       KEYMAP[e.code] ?? KEYMAP[e.key.toLowerCase()];
     window.addEventListener('keydown', (e) => {
       if (this.phase !== 'aim' && this.phase !== 'setup') return;
+      if (e.code === 'Space') {
+        // Пробел = «Выслать»
+        e.preventDefault();
+        this.fire();
+        return;
+      }
       const k = keyName(e);
       if (k) {
         this.keys.add(k);
@@ -2555,7 +2562,11 @@ export class Game {
     if ((this.phase === 'aim' || this.phase === 'setup') && this.keys.size > 0) {
       const dAz = (this.keys.has('right') ? 1 : 0) - (this.keys.has('left') ? 1 : 0);
       const dEl = (this.keys.has('up') ? 1 : 0) - (this.keys.has('down') ? 1 : 0);
-      if (dAz !== 0 || dEl !== 0) {
+      const dV = (this.keys.has('faster') ? 1 : 0) - (this.keys.has('slower') ? 1 : 0);
+      if (dV !== 0) {
+        this.params.speed = THREE.MathUtils.clamp(this.params.speed + dV * 2 * dt, 1, 12);
+      }
+      if (dAz !== 0 || dEl !== 0 || dV !== 0) {
         this.params.azDeg = THREE.MathUtils.clamp(this.params.azDeg + dAz * 45 * dt, -180, 180);
         this.params.elevDeg = THREE.MathUtils.clamp(this.params.elevDeg + dEl * 30 * dt, 0, 89);
         this.updateCannonOrientation();
