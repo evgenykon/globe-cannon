@@ -2113,8 +2113,12 @@ export class Game {
     const eastF = new THREE.Vector3().crossVectors(northF, upF).normalize();
 
     if (idx % 3 === 0) {
-      // сверху: 200 км над посылкой, кадр ~150 км
-      return { pos: focus.clone().addScaledVector(upF, 0.032), target: focus, up: northF };
+      // почти сверху, но со сдвигом — иначе камера оказывается прямо в дыму
+      return {
+        pos: focus.clone().addScaledVector(upF, 0.024).addScaledVector(eastF, 0.016),
+        target: focus,
+        up: northF,
+      };
     }
     if (idx % 3 === 1) {
       // косой план: 90 км вверх и 160 км вбок, посылка в центре
