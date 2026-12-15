@@ -2111,7 +2111,23 @@ export class Game {
       return { pos: impact.clone().addScaledVector(upI, 0.0098), target: impact, up: northI };
     }
 
-    // вид от цели: позади города вдоль хорды «цель → падение», смотрим на середину трассы
+    // если посылка легла рядом с целью — кружим камеру вокруг города,
+    // иначе смотрим на трассу из-за цели
+    if (sep < DISPLAY_R * 0.05) {
+      const fr = localFrame(this.target.lat, this.target.lon);
+      const ang = performance.now() / 1000 * 0.35;
+      const d = 0.022;
+      const el = 0.42;
+      return {
+        pos: tgt.clone()
+          .addScaledVector(fr.north, Math.cos(ang) * d * Math.cos(el))
+          .addScaledVector(fr.east, Math.sin(ang) * d * Math.cos(el))
+          .addScaledVector(fr.up, d * Math.sin(el)),
+        target: tgt,
+        up: fr.up,
+      };
+    }
+
     const mid = impact.clone().add(tgt).multiplyScalar(0.5);
     const back = tgt.clone().sub(mid).normalize();
     if (back.lengthSq() < 1e-9) back.copy(perp);
