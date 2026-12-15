@@ -2114,9 +2114,9 @@ export class Game {
       const mid = impact.clone().add(tgt).multiplyScalar(0.5);
       const midUp = mid.clone().normalize();
       // высоко над серединой, смотрим на середину: обе точки гарантированно в кадре
-      const dist = Math.max(sep * 1.35, 0.05);
+      // фиксированная средняя высота (~500 км) над серединой трассы
       return {
-        pos: mid.addScaledVector(midUp, dist * 1.1).addScaledVector(perp, dist * 0.45),
+        pos: mid.addScaledVector(midUp, 0.078).addScaledVector(perp, 0.03),
         target: mid,
         up: midUp,
       };
@@ -2140,7 +2140,7 @@ export class Game {
     if (northI.lengthSq() < 1e-8) northI.copy(perp);
     northI.normalize();
     return {
-      pos: impact.clone().addScaledVector(upI, Math.max(sep * 0.35, 0.0085)),
+      pos: impact.clone().addScaledVector(upI, 0.0098), // ~60 км над точкой падения
       target: impact,
       up: northI,
     };
